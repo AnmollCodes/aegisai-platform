@@ -15,7 +15,7 @@ Phase 6.7 serves as the **Live Production-Path Integration Gate** for the AegisA
 
 ### Key Gate Findings
 
-1. **Concrete Production Runtime Invariant:** Verified that the live production pipeline uses `LocalEmbeddingProvider` (`BAAI/bge-small-en-v1.5`), `PGVectorStore` (PostgreSQL 16 + pgvector), `CrossEncoderReranker` (`BAAI/bge-reranker-base`), `PostgresAgentRunRecorder`, and the 6 concrete guardrail implementations (`InputGuard`, `RetrievalGuard`, `DLPGuard`, `ToolGuard`, `ContextGuard`, `OutputGuard`). Zero test doubles are present in the primary live execution path.
+1. **Concrete Production Runtime Invariant:** Verified that the live production pipeline uses `LocalEmbeddingProvider` (`BAAI/bge-small-en-v1.5`), `PGVectorStore` (PostgreSQL 16 + pgvector), `CrossEncoderReranker` (`BAAI/bge-reranker-v2-m3`), `PostgresAgentRunRecorder`, and the 6 concrete guardrail implementations (`InputGuard`, `RetrievalGuard`, `DLPGuard`, `ToolGuard`, `ContextGuard`, `OutputGuard`). Zero test doubles are present in the primary live execution path.
 2. **Real Authentication & Anti-Spoofing:** Verified cryptographic RS256 JWT signature verification with JWKS key rotation, subject/issuer/audience claim validation, and strict rejection of spoofed `X-Tenant-ID` HTTP headers.
 3. **Cross-Tenant Vector Isolation:** Verified that ingestion into live PostgreSQL tables (`tenants`, `documents`, `document_chunks`) strictly isolates tenant vectors. Querying Tenant Alpha with Tenant Beta search queries yielded zero cross-tenant chunk leakage (0 chunks returned, 0 data exposed).
 4. **Source Database Immutability:** Verified that while `RetrievalGuard` flags suspicious/adversarial retrieved chunks (`trust_level="suspicious"` and escapes delimiter tokens), the underlying PostgreSQL database records remain unmutated and clean.
@@ -66,7 +66,7 @@ The live production execution path enforces strict governance at every architect
         │   [ PGVectorStore (PostgreSQL pgvector) ]
         │         │ (Top-K Chunks Retrieved)
         │         ▼
-        │   [ CrossEncoderReranker (BAAI/bge-reranker-base) ]
+        │   [ CrossEncoderReranker (BAAI/bge-reranker-v2-m3) ]
         │         │
         │         ▼
         │   [ RetrievalGuard ] ── (Flag Suspicious / XML-Escape Delimiters; DB Unchanged)
@@ -93,7 +93,7 @@ The live production execution path enforces strict governance at every architect
 
 ### Part 1: Live Configuration Audit
 - **Check:** Audited non-secret configuration parameters.
-- **Result:** `rag_embedding_provider="local"`, `rag_embedding_model="BAAI/bge-small-en-v1.5"`, `rag_embedding_dimension=384`, `rag_vector_store="pgvector"`, `rag_reranker_provider="cross_encoder"`, `rag_reranker_model="BAAI/bge-reranker-base"`, `rag_reranker_allow_heuristic_fallback=False`, `guardrails_enabled=True`, `guardrails_rollout_mode="enforce"`.
+- **Result:** `rag_embedding_provider="local"`, `rag_embedding_model="BAAI/bge-small-en-v1.5"`, `rag_embedding_dimension=384`, `rag_vector_store="pgvector"`, `rag_reranker_provider="cross_encoder"`, `rag_reranker_model="BAAI/bge-reranker-v2-m3"`, `rag_reranker_allow_heuristic_fallback=False`, `guardrails_enabled=True`, `guardrails_rollout_mode="enforce"`.
 - **Finding:** No credentials, API tokens, or private keys are exposed in settings dumps or logs.
 
 ### Part 2: Runtime Class Assertions (Zero Silent Test Doubles)

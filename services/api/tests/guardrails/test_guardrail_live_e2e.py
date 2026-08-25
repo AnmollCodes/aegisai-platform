@@ -248,7 +248,7 @@ class TestLivePreFlightAuditAndRuntimeAssertions:
             rag_embedding_dimension=384,
             rag_vector_store="pgvector",
             rag_reranker_provider="cross_encoder",
-            rag_reranker_model="BAAI/bge-reranker-base",
+            rag_reranker_model="BAAI/bge-reranker-v2-m3",
             rag_reranker_allow_heuristic_fallback=False,
             guardrails_enabled=True,
             guardrails_rollout_mode="enforce",
@@ -259,7 +259,7 @@ class TestLivePreFlightAuditAndRuntimeAssertions:
         assert settings.rag_embedding_dimension == 384
         assert settings.rag_vector_store == "pgvector"
         assert settings.rag_reranker_provider == "cross_encoder"
-        assert settings.rag_reranker_model == "BAAI/bge-reranker-base"
+        assert settings.rag_reranker_model == "BAAI/bge-reranker-v2-m3"
         assert settings.rag_reranker_allow_heuristic_fallback is False
         assert settings.guardrails_enabled is True
         assert settings.guardrails_rollout_mode == "enforce"

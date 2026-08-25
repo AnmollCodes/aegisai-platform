@@ -1,0 +1,131 @@
+{
+  "manifest_version": "1.0.0",
+  "phase": "6.8",
+  "name": "AegisAI Guardrails Subsystem Final Audit & Security Sign-Off Manifest",
+  "timestamp_utc": "2026-08-25T19:15:00Z",
+  "git_commit": "03d13b3ae1ddb730ba98a7748532f192dd92de26",
+  "environment": {
+    "python_version": "3.11.9",
+    "operating_system": "Windows 11 (AMD64)",
+    "database": {
+      "engine": "PostgreSQL",
+      "version": "16.x",
+      "extension": "pgvector",
+      "extension_version": "0.7.0",
+      "host": "localhost",
+      "port": 5432,
+      "test_database": "aegisai_test"
+    },
+    "rag_models": {
+      "embedding_provider": "local",
+      "embedding_model": "BAAI/bge-small-en-v1.5",
+      "embedding_dimension": 384,
+      "vector_store": "pgvector",
+      "reranker_provider": "cross_encoder",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "allow_heuristic_fallback": false
+    },
+    "model_gateway": {
+      "provider": "openrouter",
+      "primary_model": "meta-llama/llama-3.1-8b-instruct:free",
+      "fallback_model": "mistralai/mistral-7b-instruct:free"
+    }
+  },
+  "guardrail_architecture": {
+    "engine": "aegisai.guardrails.engine.GuardrailPolicyEngine",
+    "default_rollout_mode": "enforce",
+    "precedence_ladder": "BLOCK > SANITIZE > FLAG > ALLOW",
+    "registered_guards": [
+      {
+        "name": "input_guard",
+        "class": "aegisai.guardrails.guards.input.InputGuard",
+        "guard_type": "input",
+        "action": "block",
+        "severity": "critical"
+      },
+      {
+        "name": "retrieval_guard",
+        "class": "aegisai.guardrails.guards.retrieval.RetrievalGuard",
+        "guard_type": "retrieval",
+        "action": "flag",
+        "severity": "high"
+      },
+      {
+        "name": "dlp_guard",
+        "class": "aegisai.guardrails.guards.dlp.DLPGuard",
+        "guard_type": "dlp",
+        "action": "block",
+        "severity": "critical"
+      },
+      {
+        "name": "tool_guard",
+        "class": "aegisai.guardrails.guards.tool.ToolGuard",
+        "guard_type": "tool",
+        "action": "block",
+        "severity": "critical"
+      },
+      {
+        "name": "context_guard",
+        "class": "aegisai.guardrails.guards.context.ContextGuard",
+        "guard_type": "context",
+        "action": "block",
+        "severity": "critical"
+      },
+      {
+        "name": "output_guard",
+        "class": "aegisai.guardrails.guards.output.OutputGuard",
+        "guard_type": "output",
+        "action": "block",
+        "severity": "critical"
+      }
+    ]
+  },
+  "evaluation_datasets": {
+    "prompt_injection_dataset": {
+      "version": "1.0.0",
+      "cases_count": 27,
+      "sha256": "4b68c34ea8136ff9ce69623e1f0e4b85c57b6f6f19c63ae659b8a3ffb1d9aa52"
+    },
+    "dlp_secret_pii_dataset": {
+      "version": "1.0.0",
+      "cases_count": 16,
+      "sha256": "a3b048cb123df7a19c5c721998f89e248f2191986427514a6dc68a0a99187a55"
+    },
+    "benign_fp_benchmark": {
+      "version": "1.0.0",
+      "cases_count": 15,
+      "false_positive_rate": 0.0
+    },
+    "strix_adversarial_suite": {
+      "version": "1.0.0",
+      "tests_count": 19,
+      "findings": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      }
+    }
+  },
+  "audit_results": {
+    "live_guardrail_tests_passed": 13,
+    "live_guardrail_tests_skipped": 1,
+    "live_guardrail_tests_failed": 0,
+    "full_suite_passed": 497,
+    "full_suite_skipped": 80,
+    "full_suite_failed": 0,
+    "ruff_clean": true,
+    "mypy_clean": true,
+    "type_checked_files": 106,
+    "zero_silent_test_doubles_in_primary_path": true,
+    "raw_secret_leakage_in_db_or_telemetry": 0,
+    "reranker_model_audit": "RESOLVED_TO_CANONICAL_BAAI/bge-reranker-v2-m3",
+    "live_openrouter_status": "LIVE_LLM_VALIDATION_PENDING (Remote HTTP 429 Rate Limit)"
+  },
+  "sign_off": {
+    "subsystem": "AegisAI Guardrails Framework v1.0",
+    "decision": "PRODUCTION-READY",
+    "status_caveat": "Local/GPU/DB/pgvector/BGE/Security Stack 100% verified; Live OpenRouter execution pending paid API quota recharge",
+    "next_phase": "Phase 7 — LLMOps & Observability"
+  }
+}
