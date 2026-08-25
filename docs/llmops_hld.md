@@ -1,10 +1,10 @@
 # AegisAI Phase 7.0: LLMOps & Observability High-Level Design (HLD)
 
-**Document Version:** `1.0.0`  
-**Status:** `DRAFT — SUBMITTED FOR 7.0R ARCHITECTURE CHALLENGE`  
+**Document Version:** `2.0.0` (Revised post-Phase 7.0R Architecture Challenge)  
+**Status:** `APPROVED & BASELINED FOR PHASE 7.0S LLD`  
 **Authors:** AegisAI Core Architecture & Platform Engineering Team  
 **Date:** August 26, 2026  
-**System Target Baseline:** AegisAI v0.1.0-beta.1 (Post-Guardrails v1)  
+**System Target Baseline:** AegisAI v0.1.0-beta.1 (Post-Guardrails v1 Sign-Off)  
 **Deliverable Path:** `docs/llmops_hld.md`  
 
 ---
@@ -14,18 +14,17 @@
 With the completion and sign-off of the **AegisAI Guardrails Framework v1.0** (Phases 6.1–6.8) and foundational systems (Authentication, RAG, pgvector, BGE embeddings, Cross-Encoder reranking, Agent Runtime, and Tool Governance), AegisAI possesses robust, secure, and multi-tenant AI capabilities.
 
 However, operating production LLM applications introduces unique operational and governance challenges:
-1. **Dynamic Provider & Model Behavior:** External LLM providers (e.g., OpenRouter, OpenAI, Anthropic) change upstream models, experience rate limits (e.g., HTTP 429 quota exhaustion), degrade latency, or suffer transient outages.
+1. **Model Identity & Upstream Provider Routing Drift:** External LLM aggregators and providers (e.g., OpenRouter) route requests dynamically. The requested model identifier, provider-routed model ID, and actual executing model may diverge.
 2. **Configuration Drift & Reproducibility:** Prompt templates, retrieval hyperparameters, and guardrail policies evolve independently. Without a unified operational registry, it is impossible to determine precisely which prompt version, retrieval config, and guardrail policy produced a specific customer response or benchmark score.
 3. **Cost, Latency, and Reliability Blind Spots:** AI workflows traverse complex multi-step graphs (Ingress → InputGuard → Agent reasoning → Tool execution → RAG vector search → Cross-Encoder reranking → RetrievalGuard → Model continuation → OutputGuard → Persistence). Pinpointing the exact latency bottleneck, token consumption, and financial cost across each step requires structured distributed tracing.
 4. **Safety & Privacy in Telemetry:** Traditional APM and logging solutions blindly capture request/response payloads, creating severe data leakage risks for customer prompts, PII, proprietary documents, and API keys.
+5. **Rigid Governance vs Dynamic Trade-Offs:** Hardcoding rigid promotion thresholds (e.g. fixed groundedness percentages) prevents intelligent trade-off optimization between cost, latency, task completion, and precision.
 
 **Phase 7.0 defines the High-Level Design (HLD) for the AegisAI LLMOps & Observability subsystem.** It establishes an enterprise-grade, secret-safe operational layer built natively on top of AegisAI's existing telemetry and PostgreSQL foundation without introducing premature external distributed infrastructure.
 
 ---
 
 ## 2. Core Architecture & System Context
-
-The LLMOps subsystem observes, catalogs, evaluates, and governs AI execution across all runtime components without interfering with their primary execution responsibilities:
 
 ```
                                   AegisAI Runtime
@@ -61,443 +60,519 @@ Configuration     Experimentation &                Reliability &       Cost & La
                  ┌───────────────────────┼───────────────────────┐
                  ▼                       ▼                       ▼
        Operational Dashboard         Alerting Engine      Promotion & Rollback
-        (FastAPI Read API)        (Deduplicated Signals)   (Evidence-Based Gates)
+        (FastAPI Read API)        (Deduplicated Signals)   (Versioned Gate Policy)
 ```
 
 ---
 
-## 3. Telemetry Inventory: Audit of Existing Platform Telemetry
+## 3. Strict Architectural Separation of Concerns
 
-AegisAI already generates structured telemetry across its core modules. The LLMOps subsystem ingests and unifies these existing structures without duplicating metric calculations or instrumenting redundant hooks:
+To prevent architectural bloat and maintain clear subsystem boundaries, LLMOps operates strictly as an **observability, cataloging, and release-governance layer**. It does not duplicate or encroach upon runtime execution or enforcement subsystems:
+
+| Subsystem | Sole Runtime Ownership Responsibility | Strictly Prohibited Responsibilities |
+| :--- | :--- | :--- |
+| **Authentication** | Cryptographic identity verification & claim decoding (`AuthenticatedIdentity`) | Policy decisions, authorization, rate limiting |
+| **Guardrails** | Security policy evaluation (`ALLOW`, `FLAG`, `SANITIZE`, `BLOCK`) | Resource budgeting, tool execution, grounding calculation |
+| **ToolAuthorizer** | Role-based capability checks (RBAC) | Input injection detection, argument transformation |
+| **AgentLimitsEngine** | **ENFORCES** resource budgets (tokens, steps, characters, time) | Content inspection, prompt injection classification |
+| **ToolExecutor** | Governed tool dispatch & execution isolation | Policy gating, role evaluation |
+| **CitationVerifier** | Text grounding and citation index validation | Blocking prompt injection, redacting secrets |
+| **ModelGateway** | **EXECUTES** upstream provider calls, fallbacks, and retries | Release approval, telemetry aggregation |
+| **Persistence** | Audit history storage with sanitized hashes (`PostgresAgentRunRecorder`) | Real-time policy enforcement |
+| **LLMOps** | **OBSERVES, RECORDS, CATALOGS & GOVERNS CONFIGURATIONS** | Active execution, per-request budget enforcement, request blocking |
+
+---
+
+## 4. Platform Telemetry Inventory
+
+AegisAI already generates structured telemetry across its core modules. The LLMOps subsystem ingests and unifies these existing structures without duplicating metric calculations:
 
 | Subsystem | Existing Source Module | Telemetry Elements & Artifacts | Target LLMOps Schema Entity |
 | :--- | :--- | :--- | :--- |
-| **Ingress / HTTP** | `aegisai.database.models.RequestTrace` | `request_id`, `trace_id`, `tenant_id`, `user_id`, `http_method`, `path`, `status_code`, `duration_ms`, `error_type` | `llmops_traces`, `llmops_spans` (Ingress root span) |
-| **Model Gateway** | `aegisai.models.types.LLMResponse`, `UsageMetadata`, `CostEstimate` | `model`, `actual_model`, `provider`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `pricing_available`, `latency_ms`, `finish_reason`, `fallback_used` | `llmops_model_invocations`, `llmops_cost_records` |
-| **Agent Engine** | `aegisai.database.models.AgentRun`, `AgentStep` | `run_id`, `tenant_id`, `user_id`, `status`, `termination_reason`, `total_iterations`, `total_tool_calls`, `total_tokens`, `total_cost_usd`, `execution_time_ms` | `llmops_agent_runs`, `llmops_agent_steps` |
-| **Tool Execution** | `aegisai.database.models.ToolExecution` | `tool_name`, `tool_call_id`, `arguments_hash` (16-char SHA-256), `status`, `latency_ms`, `is_truncated`, `error_message` | `llmops_tool_spans` |
-| **RAG Retrieval** | `aegisai.rag.types.RAGResponse`, `ScoredChunk` | `retrieval_mode`, `retrieved_count`, `vector_score`, `rrf_score`, `rerank_score`, `final_score`, `latency_ms`, `mean_overlap`, `grounding_status` | `llmops_retrieval_spans` |
-| **Guardrails** | `aegisai.guardrails.decisions.BoundaryDecisionResult` | `boundary_name`, `final_decision`, `highest_severity`, `total_latency_ms`, `is_blocked`, `block_reason`, `rule_ids` | `llmops_guardrail_events` |
-| **Evaluations** | `aegisai.guardrails.eval.runner`, `aegisai.rag.eval.runner` | `eval_id`, `dataset_name`, `dataset_version`, `dataset_sha256`, `precision`, `recall`, `f1`, `mean_reciprocal_rank`, `ndcg` | `llmops_eval_runs`, `llmops_eval_metrics` |
+| **Ingress / HTTP** | `aegisai.database.models.RequestTrace` | `request_id`, `trace_id`, `tenant_id`, `user_id`, `http_method`, `path`, `status_code`, `duration_ms`, `error_type` | `llmops.spans` (Ingress root span) |
+| **Model Gateway** | `aegisai.models.types.LLMResponse`, `UsageMetadata`, `CostEstimate` | `model`, `actual_model`, `provider`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `pricing_available`, `latency_ms`, `finish_reason`, `fallback_used` | `llmops.model_invocations`, `llmops.cost_records` |
+| **Agent Engine** | `aegisai.database.models.AgentRun`, `AgentStep` | `run_id`, `tenant_id`, `user_id`, `status`, `termination_reason`, `total_iterations`, `total_tool_calls`, `total_tokens`, `total_cost_usd`, `execution_time_ms` | `llmops.agent_runs`, `llmops.agent_steps` |
+| **Tool Execution** | `aegisai.database.models.ToolExecution` | `tool_name`, `tool_call_id`, `arguments_hash` (16-char SHA-256 / HMAC), `status`, `latency_ms`, `is_truncated`, `error_message` | `llmops.tool_spans` |
+| **RAG Retrieval** | `aegisai.rag.types.RAGResponse`, `ScoredChunk` | `retrieval_mode`, `retrieved_count`, `vector_score`, `rrf_score`, `rerank_score`, `final_score`, `latency_ms`, `mean_overlap`, `grounding_status` | `llmops.retrieval_spans` |
+| **Guardrails** | `aegisai.guardrails.decisions.BoundaryDecisionResult` | `boundary_name`, `final_decision`, `highest_severity`, `total_latency_ms`, `is_blocked`, `block_reason`, `rule_ids` | `llmops.guardrail_events` |
+| **Evaluations** | `aegisai.guardrails.eval.runner`, `aegisai.rag.eval.runner` | `eval_id`, `dataset_name`, `dataset_version`, `dataset_sha256`, `precision`, `recall`, `f1`, `mean_reciprocal_rank`, `ndcg` | `llmops.eval_runs`, `llmops.eval_metrics` |
 
 ---
 
-## 4. Unified End-to-End Trace & Span Model
+## 5. Model Identity, Routing & Execution Reproducibility
 
-### 4.1 Trace Hierarchy
+To prevent configuration drift and support rigorous post-mortem reproducibility, every model interaction records five distinct model identity dimensions:
 
-An end-to-end execution generates a strictly correlated tree of spans:
+| Field | Definition | Example Value |
+| :--- | :--- | :--- |
+| **`requested_model`** | The logical model identifier requested by the client or configured in settings | `meta-llama/llama-3.1-8b-instruct:free` |
+| **`actual_model`** | The concrete model identifier returned by the provider that actually performed inference | `meta-llama/llama-3.1-8b-instruct` |
+| **`provider`** | The upstream LLM provider or aggregator | `openrouter` |
+| **`provider_route`** | The specific internal provider cluster or backend endpoint serving the generation | `cloudflare-ai-gateway` |
+| **`fallback_used`** | Boolean indicating if the primary model failed and fallback was triggered | `True` / `False` |
+
+### Production Call Reproducibility Tuple
+
+Every production model execution is strictly reproducible against an immutable 8-element metadata tuple:
+$$\text{Reproducibility Tuple} = \langle M_{\text{reg\_ver}}, P_{\text{name}}, M_{\text{actual}}, T_{\text{prompt\_ver}}, R_{\text{rag\_ver}}, G_{\text{policy\_ver}}, C_{\text{git\_sha}}, K_{\text{runtime\_cfg}} \rangle$$
+
+---
+
+## 6. Telemetry Privacy & Cryptographic Hashing Strategy
+
+AegisAI enforces a **secret-safe telemetry standard by default**. Data is transformed at the boundary to prevent persistent storage of sensitive payloads while maintaining correlation capabilities:
 
 ```
-[ Root Trace: request_id / trace_id ] (FastAPI Ingress)
-   │
-   ├── [ Span 1: input_guardrail_evaluation ] (InputGuard + DLP)
-   │
-   └── [ Span 2: agent_run_orchestration ] (run_id)
+[ Runtime Payload ]
         │
-        ├── [ Span 2.1: agent_step_0_planning ]
-        │    │
-        │    └── [ Span 2.1.1: llm_generation ] (Model: meta-llama/llama-3.1-8b-instruct:free)
+        ├── High-Entropy Static Configs (YAML, Prompts, Checksums) ──► Canonical SHA-256
         │
-        ├── [ Span 2.2: tool_governance_and_execution ] (Tool: search_knowledge)
-        │    │
-        │    ├── [ Span 2.2.1: tool_guard_evaluation ]
-        │    ├── [ Span 2.2.2: tool_authorizer_check ]
-        │    └── [ Span 2.2.3: rag_subsystem_execution ]
-        │         │
-        │         ├── [ Span 2.2.3.1: dense_embedding ] (BAAI/bge-small-en-v1.5)
-        │         ├── [ Span 2.2.3.2: pgvector_hybrid_query ] (PostgreSQL 16)
-        │         ├── [ Span 2.2.3.3: cross_encoder_rerank ] (BAAI/bge-reranker-v2-m3)
-        │         └── [ Span 2.2.3.4: retrieval_guard_evaluation ]
+        ├── Semi-Structured User Inputs & Tool Arguments ──────────────► Keyed HMAC-SHA256 (Tenant/Platform Key)
         │
-        ├── [ Span 2.3: context_guard_evaluation ] (Delimiter & ChatML breakout check)
+        ├── Sensitive Tokens, PII & API Keys ──────────────────────────► Masked / Redacted by DLP
         │
-        ├── [ Span 2.4: agent_step_1_synthesis ]
-        │    │
-        │    └── [ Span 2.4.1: llm_generation ] (Model continuation)
-        │
-        └── [ Span 2.5: output_guardrail_evaluation ] (OutputGuard + CitationVerifier)
+        └── Customer Raw Prompts & Documents ──────────────────────────► Discarded (Length & Token Counts Stored)
 ```
 
-### 4.2 Span Data Contract
+### 6.1 Cryptographic Hashing Rules
+
+1. **Canonical SHA-256 (Unkeyed):**
+   - **Scope:** Immutable configuration artifacts, prompt templates, system instructions, dataset contents, and compiled code files.
+   - **Rationale:** High-entropy inputs that require deterministic global checksum verification across environments.
+2. **Keyed HMAC-SHA256 (Tenant-Scoped Secret Key):**
+   - **Scope:** User input parameter values, tool argument strings, query terms, and user identity tags.
+   - **Rationale:** Prevents offline rainbow table, dictionary, and brute-force reconstruction of low-entropy fields (e.g. email addresses, names, small integer values) while enabling per-tenant trace correlation.
+   - **Key Rotation:** HMAC keys are managed via platform secret rotation without invalidating historical trace primary keys.
+
+---
+
+## 7. Operational Registries & Lifecycle Governance
+
+LLMOps introduces four deterministic, versioned configuration registries:
+
+### 7.1 Model Registry (`llmops.model_registry`)
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `model_id` | `VARCHAR(128) PK` | Logical model identifier (e.g. `meta-llama/llama-3.1-8b-instruct:free`) |
+| `provider_name` | `VARCHAR(64)` | Upstream provider (e.g. `openrouter`) |
+| `actual_serving_model` | `VARCHAR(128)` | Serving backend identifier |
+| `version` | `VARCHAR(32)` | Registry entry semantic version |
+| `context_window` | `INT` | Maximum supported context tokens |
+| `supports_tools` | `BOOLEAN` | Function calling / tool support flag |
+| `pricing_prompt_per_1m` | `NUMERIC(10, 4)` | Cost in USD per 1M prompt tokens |
+| `pricing_completion_per_1m` | `NUMERIC(10, 4)` | Cost in USD per 1M completion tokens |
+| `pricing_source` | `VARCHAR(64)` | Source of pricing data (`provider_api`, `manual_config`, `free_tier`) |
+| `pricing_effective_at` | `TIMESTAMPTZ` | Timestamp when pricing snapshot was captured |
+| `pricing_known` | `BOOLEAN` | False if upstream pricing is missing/unspecified |
+| `availability_status` | `VARCHAR(32)` | `AVAILABLE`, `RATE_LIMITED_429`, `DEGRADED`, `OFFLINE` |
+| `approved_for_production` | `BOOLEAN` | Production release gate flag |
+| `status` | `VARCHAR(32)` | `ACTIVE`, `DEPRECATED`, `RETIRED` |
+| `fallback_model_id` | `VARCHAR(128)` | Configured fallback model |
+| `registry_checksum` | `VARCHAR(64)` | SHA-256 of canonical JSON metadata |
+
+### 7.2 Prompt Registry (`llmops.prompt_registry`)
+
+- **Primary Key:** `(prompt_id, version)`
+- **Fields:** `sha256_checksum`, `description`, `system_template_hash`, `user_template_hash`, `parameters` (`temperature`, `top_p`, `max_tokens`), `status` (`DRAFT`, `EVALUATING`, `APPROVED`, `ACTIVE`, `DEPRECATED`, `RETIRED`), `created_at`, `approved_at`, `approved_by`.
+
+### 7.3 Retrieval Config Registry (`llmops.retrieval_registry`)
+
+- **Primary Key:** `(config_id, version)`
+- **Fields:** `sha256_checksum`, `top_k`, `retrieval_mode` (`vector`, `fts`, `hybrid`), `vector_weight`, `fts_weight`, `rrf_k`, `enable_reranking`, `chunk_size`, `chunk_overlap`, `embedding_model`, `reranker_model`, `status`.
+
+### 7.4 Guardrail Policy Registry (`llmops.guardrail_registry`)
+
+- **Primary Key:** `(policy_id, version)`
+- **Fields:** `policy_sha256`, `rollout_mode` (`OFF`, `SHADOW`, `ENFORCE`), `rule_count`, `active_rules_hash`, `precedence_ladder`, `status`.
+
+---
+
+## 8. Transactional Concurrency, Atomic Activation & Rollback
+
+### 8.1 Atomic Registry Activation
+
+To eliminate race conditions between concurrent administrative operations, entity activation enforces database-level transactional locking and PostgreSQL unique partial indexes:
+
+```sql
+-- Guarantees exactly one ACTIVE version per prompt_id
+CREATE UNIQUE INDEX uq_active_prompt_version 
+ON llmops.prompt_registry (prompt_id) 
+WHERE status = 'ACTIVE';
+
+-- Guarantees exactly one ACTIVE version per config_id
+CREATE UNIQUE INDEX uq_active_retrieval_version 
+ON llmops.retrieval_registry (config_id) 
+WHERE status = 'ACTIVE';
+```
+
+### 8.2 Activation Transaction Protocol
 
 ```python
-class LLMOpsSpan(BaseModel):
-    span_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    trace_id: str
-    parent_span_id: str | None = None
-    request_id: str
-    run_id: str | None = None
-    tenant_id: str
-    span_name: str
-    span_type: Literal[
-        "http_ingress",
-        "guardrail",
-        "agent_step",
-        "llm_invocation",
-        "tool_execution",
-        "rag_retrieval",
-        "embedding",
-        "reranking",
-        "citation_verification",
-        "persistence"
-    ]
-    start_time: datetime
-    end_time: datetime
-    duration_ms: int
-    status: Literal["ok", "error", "blocked", "fallback"]
-    attributes: dict[str, Any] = Field(default_factory=dict)
-    # Attributes explicitly exclude raw prompts, documents, or secrets
+async def activate_prompt_version(session: AsyncSession, prompt_id: str, target_version: str) -> None:
+    async with session.begin():
+        # 1. Lock existing active row with FOR UPDATE
+        current_active = await session.execute(
+            select(PromptRegistry)
+            .where(PromptRegistry.prompt_id == prompt_id, PromptRegistry.status == "ACTIVE")
+            .with_for_update()
+        )
+        current = current_active.scalar_one_or_none()
+        
+        # 2. Lock and verify target version
+        target = await session.execute(
+            select(PromptRegistry)
+            .where(PromptRegistry.prompt_id == prompt_id, PromptRegistry.version == target_version)
+            .with_for_update()
+        )
+        candidate = target.scalar_one()
+        if candidate.status not in ("APPROVED", "DEPRECATED"):
+            raise InvalidPromotionStateError(f"Cannot activate prompt in state: {candidate.status}")
+            
+        # 3. Atomically transition states
+        if current:
+            current.status = "DEPRECATED"
+            candidate.previous_active_version = current.version
+            
+        candidate.status = "ACTIVE"
+        candidate.activated_at = datetime.now(UTC)
 ```
+
+### 8.3 Atomic Rollback Semantics
+
+Every active configuration maintains a foreign pointer to `previous_active_version`. A rollback is executed in a single atomic transaction by demoting the active version to `DEPRECATED` and restoring `previous_active_version` to `ACTIVE`.
 
 ---
 
-## 5. Configuration & Entity Registries
+## 9. Immutable Experimentation & Evaluation Framework
 
-LLMOps introduces four deterministic, versioned configuration registries to eliminate configuration drift:
+### 9.1 The Immutable 7-Tuple Experiment Contract
 
-### 5.1 Model & Provider Registry (`ModelRegistry`)
-
-Tracks all available and approved upstream LLMs:
-- **Attributes:** `model_id`, `provider_name`, `display_name`, `context_window`, `max_output_tokens`, `supports_tools`, `supports_structured_output`, `pricing_prompt_per_1m`, `pricing_completion_per_1m`, `approved_for_production`, `status` (`ACTIVE`, `DEPRECATED`, `RETIRED`), `fallback_model_id`.
-- **Health State:** Dynamic runtime tracking of provider error rates, rate limit flags (`HTTP 429`), latency, and circuit breaker status.
-
-### 5.2 Prompt Registry (`PromptRegistry`)
-
-Unifies versioned YAML prompt templates:
-- **Attributes:** `prompt_id` (e.g. `answer_v1`), `version` (e.g. `1.0.0`), `sha256_checksum`, `system_template_hash`, `user_template_hash`, `parameters` (`temperature`, `top_p`, `max_tokens`), `status` (`DRAFT`, `EVALUATING`, `APPROVED`, `ACTIVE`, `RETIRED`), `created_at`, `approved_by`.
-
-### 5.3 Retrieval Config Registry (`RetrievalConfigRegistry`)
-
-Governs RAG search hyperparameters:
-- **Attributes:** `config_id` (e.g. `config_v1`), `version` (e.g. `1.0.0`), `sha256_checksum`, `top_k`, `retrieval_mode` (`hybrid`), `vector_weight`, `fts_weight`, `rrf_k`, `chunk_size`, `chunk_overlap`, `embedding_model`, `reranker_model`, `status`.
-
-### 5.4 Guardrail Policy Registry (`GuardrailPolicyRegistry`)
-
-Governs active security policy definitions:
-- **Attributes:** `policy_id` (e.g. `production_default`), `version` (e.g. `1.0.0`), `policy_sha256`, `rollout_mode` (`OFF`, `SHADOW`, `ENFORCE`), `rule_count`, `active_rules_hash`, `status`.
-
----
-
-## 6. Experimentation & Evaluation Tracking
-
-### 6.1 Experiment & Variant Architecture
-
-An experiment tests one or more controlled variable changes against an evaluation dataset:
+An experiment represents a controlled comparison between one or more baseline and candidate variants. Every experiment run binds to an immutable 7-tuple:
 
 ```
-[ Experiment: EXP-2026-RERANK-EVAL ]
+[ Experiment Run: EXP-RAG-2026-08 ]
    │
-   ├── [ Base Baseline Variant ]
-   │    ├── Model: meta-llama/llama-3.1-8b-instruct:free
-   │    ├── Prompt: answer_v1 (1.0.0)
+   ├── [ Controlled Variables ] (Held Constant)
    │    ├── Retrieval: config_v1 (1.0.0) [bge-reranker-v2-m3]
-   │    └── Guardrails: production_default (1.0.0) [ENFORCE]
+   │    ├── Guardrails: prod_default (1.0.0) [ENFORCE]
+   │    ├── Dataset: rag_eval_bench_v1 (SHA-256: 4b68c...)
+   │    └── Runtime Commit: 03d13b3
    │
-   └── [ Candidate Variant B ]
-        ├── Model: meta-llama/llama-3.1-8b-instruct:free
-        ├── Prompt: answer_v2_cot (2.0.0)
-        ├── Retrieval: config_v1 (1.0.0) [bge-reranker-v2-m3]
-        └── Guardrails: production_default (1.0.0) [ENFORCE]
+   ├── [ Changed Variable ] (Candidate Variation)
+   │    ├── Variant A (Baseline): meta-llama/llama-3.1-8b-instruct:free
+   │    └── Variant B (Candidate): meta-llama/llama-3.1-70b-instruct
+   │
+   └── [ Observed Metric Variables ]
+        ├── Groundedness Ratio
+        ├── Citation Validity
+        ├── P95 Latency (ms)
+        ├── Total Token Cost ($)
+        └── Task Failure Rate (%)
 ```
 
-### 6.2 Evaluation Tracking Data Model
+### 9.2 Versioned Evaluation Gate Policies (`EvaluationGatePolicy`)
 
-- **Dataset Metadata:** `dataset_id`, `dataset_version`, `sha256_checksum`, `sample_count`, `dataset_type` (`prompt_injection`, `dlp`, `rag_grounding`, `agent_eval`).
-- **Benchmark Run:** `eval_run_id`, `experiment_id`, `variant_id`, `git_commit`, `timestamp`, `metrics_summary`.
-- **Comparative Metrics:** Precision, Recall, F1 Score, Groundedness Ratio, Citation Validity, Latency ($p_{50}$, $p_{95}$), Total Cost (USD), Failure Rate.
+Promotion decisions are governed by explicit, versioned gate policies rather than hardcoded platform numbers:
 
----
+```python
+class EvaluationGatePolicy(BaseModel):
+    policy_id: str
+    version: str
+    policy_sha256: str
+    description: str = ""
+    # Quality Gates
+    min_groundedness_ratio: float = Field(ge=0.0, le=1.0)
+    min_citation_validity_ratio: float = Field(ge=0.0, le=1.0)
+    max_security_regression_rate: float = Field(ge=0.0, le=1.0)
+    min_task_completion_rate: float = Field(ge=0.0, le=1.0)
+    # Performance & Cost Gates
+    max_p95_latency_ms: int = Field(ge=1)
+    max_cost_per_query_usd: float | None = None
+    max_failure_rate: float = Field(ge=0.0, le=1.0)
+    # Required Verification Suites
+    required_datasets: list[str] = Field(default_factory=list)
+```
 
-## 7. Cost, Latency & Reliability Monitoring
-
-### 7.1 Financial Cost Accounting
-
-- **Standard Currency:** USD ($).
-- **Unit Pricing:** Cost computed per million tokens (`prompt_tokens * unit_price_prompt + completion_tokens * unit_price_completion`).
-- **Missing / Free Tier Pricing:** If upstream pricing is unknown or free-tier, `pricing_available = False` and `total_cost_usd = 0.0` with explicit flag `is_estimated = True`. Pricing is never falsely recorded as free if unknown.
-
-### 7.2 Latency Breakdown & Percentile Tracking
-
-Every request captures a complete duration breakdown:
-$$\text{Total Latency} = t_{\text{ingress}} + t_{\text{guardrails}} + t_{\text{embedding}} + t_{\text{retrieval}} + t_{\text{reranking}} + t_{\text{tool\_exec}} + t_{\text{llm}} + t_{\text{persistence}}$$
-
-Supported metrics:
-- $p_{50}$ (Median user experience)
-- $p_{95}$ (Tail latency boundary)
-- $p_{99}$ (Outlier / timeout threshold)
-
-### 7.3 Operational Reliability Metrics
-
-1. **Request Success Rate:** $\frac{N_{\text{completed}}}{N_{\text{total}}}$
-2. **Provider HTTP 429 Rate:** $\frac{N_{429}}{N_{\text{llm\_calls}}}$
-3. **Fallback Invocation Rate:** $\frac{N_{\text{fallback}}}{N_{\text{llm\_calls}}}$
-4. **Guardrail Block Rate:** $\frac{N_{\text{blocked}}}{N_{\text{requests}}}$
-5. **Tool Failure Rate:** $\frac{N_{\text{tool\_errors}}}{N_{\text{tool\_calls}}}$
-6. **Citation Validity Rate:** $\frac{N_{\text{valid\_citations}}}{N_{\text{total\_citations}}}$
+Every promotion record stores: `gate_policy_id`, `gate_policy_version`, and `gate_policy_checksum`.
 
 ---
 
-## 8. Service Level Objectives (SLOs) & Alerting
+## 10. Multi-Dimensional Quality & Comparison Model
 
-### 8.1 Evidence-Based SLO Methodology
+AegisAI explicitly avoids collapsing model evaluation into a single unweighted composite score. Quality is measured and compared across 8 orthogonal dimensions:
 
-SLOs are derived from measured baseline beta telemetry rather than speculative assumptions:
+```
+                      [ Groundedness Ratio ]
+                                │
+   [ Security Regressions ] ────┼──── [ Citation Validity ]
+                                │
+     [ Task Completion ]   ─────┼─────   [ Tool Success Rate ]
+                                │
+        [ P95 Latency ]    ─────┼─────    [ Token Cost USD ]
+                                │
+                      [ Failure / 429 Rate ]
+```
 
-| Service Boundary | Candidate SLO Indicator | Measurement Window | Target Objective (Beta Baseline) |
+---
+
+## 11. Cost Accounting & Latency Modeling
+
+### 11.1 Multi-Tier Financial Cost Accounting
+
+```python
+class CostRecord(BaseModel):
+    request_id: str
+    trace_id: str
+    model_id: str
+    provider: str
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    unit_price_prompt_1m: float | None = None
+    unit_price_completion_1m: float | None = None
+    total_cost_usd: float | None = None
+    pricing_available: bool = True
+    is_estimated: bool = True
+    pricing_snapshot_timestamp: datetime
+```
+
+- **Unknown Pricing Semantics:** If an upstream model's pricing is unknown or unpublished, `pricing_available = False` and `total_cost_usd = None`. Unknown pricing is **never recorded as $0.00**.
+
+### 11.2 Granular Latency Breakdown & Minimum-Sample Guard
+
+$$\text{Total Duration} = t_{\text{ingress}} + t_{\text{guardrails}} + t_{\text{embedding}} + t_{\text{retrieval}} + t_{\text{reranking}} + t_{\text{tool}} + t_{\text{llm}} + t_{\text{persistence}}$$
+
+- **Statistical Guard ($N_{\text{min}} = 30$):** Percentiles ($p_{50}, p_{95}, p_{99}$) are only computed for time buckets with at least 30 observations. Buckets with $N < 30$ emit `status="insufficient_data"` to prevent noisy, misleading outliers from distorting dashboards and SLOs.
+
+---
+
+## 12. Reliability Monitoring & Anomaly Alerting
+
+### 12.1 Dynamic Baseline Anomaly Alerting
+
+Alerts utilize rolling exponential moving averages (7-day window) combined with composite deduplication keys:
+
+```python
+class LLMOpsAlert(BaseModel):
+    alert_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+    rule_name: str
+    provider: str | None = None
+    model_id: str | None = None
+    current_value: float
+    baseline_value: float
+    deviation_percentage: float
+    deduplication_key: str  # Composite: f"{rule_name}:{provider}:{model_id}:{scope}:{window_id}"
+    first_seen: datetime
+    last_seen: datetime
+    cooldown_seconds: int = 300
+    status: Literal["FIRING", "RESOLVED", "SUPPRESSED"]
+```
+
+### 12.2 Alert Categories
+
+1. **`PROVIDER_OUTAGE` (`CRITICAL`):** 3 consecutive 5xx or connection timeouts from upstream provider.
+2. **`PROVIDER_429_SURGE` (`HIGH`):** Rate limit errors exceed 10% of calls in 5-minute rolling window.
+3. **`LATENCY_ANOMALY` (`MEDIUM`):** $p_{95}$ latency exceeds $2.5\times$ rolling baseline.
+4. **`SECURITY_SURGE` (`HIGH`):** Guardrail block rate increases $> 5\times$ baseline (potential adversarial attack).
+5. **`EVAL_REGRESSION` (`HIGH`):** Candidate evaluation breaches approved `EvaluationGatePolicy`.
+
+---
+
+## 13. Multi-Tenant Analytics Security & Visibility Model
+
+To ensure LLMOps never becomes a side-channel information leak across tenants:
+
+```
+┌─────────────────────────┬────────────────────────────────────────────────────────┐
+│ Role Scope              │ Accessible Observability Data                          │
+├─────────────────────────┼────────────────────────────────────────────────────────┤
+│ **Tenant User**         │ Only own `user_id` execution runs, step traces, tokens │
+│ **Tenant Administrator**│ Tenant-scoped runs, total spend, errors (`tenant_id`)  │
+│ **Platform Admin**      │ Global system health, provider latencies (Anonymized)  │
+└─────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+- **Tenant Isolation Enforcement:** All analytical queries for tenant dashboards enforce SQL parameterization (`WHERE tenant_id = :tenant_id`). Global platform metrics strip customer identifiers and apply $k$-anonymity ($k \ge 5$).
+
+---
+
+## 14. PostgreSQL Scale Architecture & Evidence-Based Escape Hatch
+
+LLMOps uses PostgreSQL natively for Beta scale with a defined scale ladder:
+
+```
+[ Tier 1: Beta Baseline ] (< 500 RPS)
+  └── Single PostgreSQL 16 instance + `llmops` schema + B-Tree indexes
+        │
+        ▼ (Storage > 50 GB or Writes > 200/sec)
+[ Tier 2: Partitioned PostgreSQL ]
+  └── Range partitioning on `llmops.spans` by (month, day) + Async batch buffer
+        │
+        ▼ (Sustained Writes > 1,000/sec or Query Latency on Rollups > 500ms)
+[ Tier 3: High Scale Escape Hatch ]
+  └── Raw spans offloaded to Columnar Telemetry Store (ClickHouse / TimescaleDB)
+      (Registries, Evaluations, and Gate Policies remain in PostgreSQL)
+```
+
+---
+
+## 15. Configurable Data Retention & Pruning
+
+| Telemetry Tier | Default Retention | Pruning Mechanism | Rationale |
 | :--- | :--- | :--- | :--- |
-| **API Availability** | Successful non-5xx responses | Rolling 7-day window | $\ge 99.5\%$ |
-| **P95 Latency (RAG Query)** | End-to-end question answering | Rolling 24-hour window | $\le 2500\text{ ms}$ (CPU local) |
-| **Guardrail Overhead** | Combined Input + DLP boundary | Rolling 24-hour window | $p_{95} \le 5.0\text{ ms}$ |
-| **Provider Fallback Rate** | Primary LLM fallback triggers | Rolling 1-hour window | $\le 5.0\%$ |
-| **Grounding Validity** | Citations strictly verified to retrieved chunks | Rolling 24-hour window | $\ge 98.0\%$ |
-
-### 8.2 Alerting Engine Architecture
-
-Alerts are categorized by severity with deterministic deduplication:
-
-| Alert Category | Trigger Condition | Severity | Action |
-| :--- | :--- | :--- | :--- |
-| **`PROVIDER_OUTAGE`** | 3 consecutive 5xx or connection errors from upstream model provider | `CRITICAL` | Trigger automatic circuit breaker; notify platform admin |
-| **`PROVIDER_429_SPIKE`** | HTTP 429 rate $> 10\%$ in rolling 5-minute window | `HIGH` | Signal quota exhaustion / throttling warning |
-| **`LATENCY_ANOMALY`** | $p_{95}$ latency exceeds $2\times$ baseline for 10 minutes | `MEDIUM` | Trigger bottleneck investigation |
-| **`SECURITY_POLICY_SPIKE`** | Guardrail block rate increases $> 5\times$ over baseline | `HIGH` | Signal potential external adversarial probing |
-| **`EVAL_REGRESSION`** | Candidate evaluation score drops $> 2.0\%$ below approved baseline | `HIGH` | Block automated promotion gate |
+| **High-Volume Spans** | 14–30 Days (Configurable) | Automated partition drop ($O(1)$ DDL) | Fast operational troubleshooting without disk bloat |
+| **Aggregated Metrics** | 180 Days (Configurable) | Scheduled rollup batch purge | Trend analysis and cost capacity planning |
+| **Security Audit Logs** | 365 Days | Compliant archive storage | Compliance and security forensic audits |
+| **Registries & Evals** | **Indefinite** | Never purged (Tombstones only) | Permanent reproducibility of historical runs |
 
 ---
 
-## 9. Operational Dashboard Specification
+## 16. Multi-Tier Telemetry Sampling Strategy
 
-The initial Phase 7 dashboard delivers a single-pane operational view consisting of 8 purpose-built tiles:
+```
+┌──────────────────────────────────┬───────────────────┬───────────────────────────┐
+│ Telemetry Stream                 │ Sampling Rate     │ Strategy Rationale        │
+├──────────────────────────────────┼───────────────────┼───────────────────────────┤
+│ **Security Policy Events**       │ **100% (Never)**  │ Mandatory security audit  │
+│ **Agent Run Audit Records**      │ **100% (Never)**  │ Financial and task audit  │
+│ **Failed / Errored Spans**       │ **100% (Never)**  │ Debugging root causes     │
+│ **Successful Normal Spans**      │ Tail-Sampled (10%)│ Volume & storage control  │
+└──────────────────────────────────┴───────────────────┴───────────────────────────┘
+```
+
+---
+
+## 17. Operational Dashboard MVP (8 Core Tiles)
 
 ```
 ┌──────────────────────────────────┬──────────────────────────────────┐
-│ Tile 1: System Health & Traffic  │ Tile 2: Latency Percentiles      │
-│ - Total RPM / Ingress Rate       │ - P50, P95, P99 Latency (ms)     │
-│ - Active Tenants & Run Volume    │ - Subsystem Breakdown Bar Chart  │
+│ Tile 1: System Health & Traffic  │ Tile 2: Latency Breakdown        │
+│ - Requests / Second (RPM)        │ - P50, P95, P99 (Min-Sample Guard)│
+│ - Active Tenants & Run Volume    │ - Subsystem Duration Stacked Bar │
 ├──────────────────────────────────┼──────────────────────────────────┤
 │ Tile 3: Model & Provider Status  │ Tile 4: Guardrail Security Events│
-│ - Primary vs Fallback Usage      │ - Block Rate vs Allow Rate       │
-│ - Provider Error & 429 Rates     │ - Top Triggered Rules & DLP Types│
+│ - Requested vs Actual Models     │ - Block Rate vs Allow Rate       │
+│ - 429 Rate & Fallback Triggers   │ - Top Triggered Guardrail Rules  │
 ├──────────────────────────────────┼──────────────────────────────────┤
-│ Tile 5: Financial Cost & Tokens  │ Tile 6: RAG & Grounding Quality  │
+│ Tile 5: Cost Accounting & Spend  │ Tile 6: RAG Quality & Grounding  │
 │ - Cumulative Daily / Weekly Spend│ - Citation Validity Ratio        │
-│ - Token Volume by Model/Tenant   │ - Retrieval Vector & Rerank Mean │
+│ - Token Volume by Model/Tenant   │ - Vector & Cross-Encoder Scores  │
 ├──────────────────────────────────┼──────────────────────────────────┤
 │ Tile 7: Active Experimentation   │ Tile 8: Active Alerts & SLOs     │
-│ - Running Variants Comparison    │ - Triggered Severity Alerts      │
-│ - Win-Rate on Eval Metrics       │ - Current SLO Burn Rate          │
+│ - Running Variant Comparison     │ - Active Firing Deduplicated Alerts│
+│ - Win-Rates vs Baseline          │ - 7-Day Rolling SLO Burn Rates   │
 └──────────────────────────────────┴──────────────────────────────────┘
 ```
 
 ---
 
-## 10. Privacy, Security & Data Protection in Telemetry
+## 18. Failure Semantics & Reliability Guarantees
 
-### 10.1 Secret-Safe Telemetry Contract
-
-AegisAI enforces a strict privacy contract for all stored observability data:
-
-1. **No Raw Customer Prompts:** Traces store character lengths, token counts, language tags, and 16-character SHA-256 prompt hashes. Raw prompt text is discarded after boundary evaluation.
-2. **No Proprietary Documents:** Knowledge retrieval traces store `document_id`, `chunk_id`, `vector_score`, and `rerank_score`. Full document text is never duplicated into telemetry tables.
-3. **No Raw Secrets / Credentials:** High-entropy tokens, passwords, and API keys are masked or discarded by DLP before any telemetry serialization.
-4. **No Auth Headers or DB URLs:** Connection strings and `Authorization: Bearer ...` headers are stripped at ingress.
-
-### 10.2 Opt-In Debug Mode (Controlled Sandbox Only)
-
-For synthetic development and non-production staging environments, an explicit configuration flag `LLMOPS_CAPTURE_RAW_PAYLOADS=True` may be enabled. This flag is **hard-locked to `False`** when `APP_ENV=production`.
+| Failure Mode | Policy Action | Rationale |
+| :--- | :--- | :--- |
+| **Span Collector / Buffer Timeout** | **Fail-Open (Log Warning)** | Observability telemetry must never block or crash core inference. |
+| **Security Audit DB Write Failure** | **Fail-Closed (Retry Buffer / Reject)** | Immutable compliance audit requirement for blocked security violations. |
+| **Registry Metadata Lookup Failure**| **Fail-Closed (Fallback to Pinned Local)**| Prevents unversioned or untrusted runtime configs from executing. |
+| **Alert Engine Processing Error**  | **Fail-Open (Log Error)** | Alert processing errors must not impact API request processing. |
 
 ---
 
-## 11. Data Architecture & Storage Design
+## 19. Comprehensive LLMOps Security Threat Model
 
-### 11.1 PostgreSQL-Native Architecture
-
-For AegisAI's Beta operational profile, all LLMOps records reside directly in PostgreSQL under a dedicated schema (`llmops`):
-
-```sql
-CREATE SCHEMA IF NOT EXISTS llmops;
-
--- Core Spans & Traces
-CREATE TABLE llmops.spans (
-    span_id UUID PRIMARY KEY,
-    trace_id VARCHAR(64) NOT NULL,
-    parent_span_id UUID REFERENCES llmops.spans(span_id) ON DELETE CASCADE,
-    request_id VARCHAR(64) NOT NULL,
-    run_id UUID,
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    span_name VARCHAR(128) NOT NULL,
-    span_type VARCHAR(64) NOT NULL,
-    start_time TIMESTAMPTZ NOT NULL,
-    end_time TIMESTAMPTZ NOT NULL,
-    duration_ms INT NOT NULL,
-    status VARCHAR(32) NOT NULL,
-    attributes JSONB NOT NULL DEFAULT '{}'::jsonb
-);
-
-CREATE INDEX idx_llmops_spans_trace_id ON llmops.spans(trace_id);
-CREATE INDEX idx_llmops_spans_tenant_time ON llmops.spans(tenant_id, start_time DESC);
-CREATE INDEX idx_llmops_spans_type_status ON llmops.spans(span_type, status);
-
--- Registries
-CREATE TABLE llmops.model_registry (
-    model_id VARCHAR(128) PRIMARY KEY,
-    provider_name VARCHAR(64) NOT NULL,
-    display_name VARCHAR(128) NOT NULL,
-    context_window INT NOT NULL,
-    pricing_prompt_per_1m NUMERIC(10, 4),
-    pricing_completion_per_1m NUMERIC(10, 4),
-    approved_for_production BOOLEAN NOT NULL DEFAULT FALSE,
-    status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE llmops.prompt_registry (
-    prompt_id VARCHAR(64) NOT NULL,
-    version VARCHAR(32) NOT NULL,
-    sha256_checksum VARCHAR(64) NOT NULL,
-    status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
-    config JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    approved_at TIMESTAMPTZ,
-    PRIMARY KEY (prompt_id, version)
-);
-
-CREATE TABLE llmops.retrieval_registry (
-    config_id VARCHAR(64) NOT NULL,
-    version VARCHAR(32) NOT NULL,
-    sha256_checksum VARCHAR(64) NOT NULL,
-    status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
-    parameters JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    approved_at TIMESTAMPTZ,
-    PRIMARY KEY (config_id, version)
-);
-
--- Evaluations & Experiments
-CREATE TABLE llmops.eval_runs (
-    eval_id UUID PRIMARY KEY,
-    experiment_id VARCHAR(64),
-    dataset_name VARCHAR(128) NOT NULL,
-    dataset_version VARCHAR(32) NOT NULL,
-    dataset_sha256 VARCHAR(64) NOT NULL,
-    git_commit VARCHAR(64) NOT NULL,
-    metrics JSONB NOT NULL,
-    passed BOOLEAN NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-```
-
-### 11.2 Retention & Data Lifecycle
-
-- **Granular Spans:** Retained for 30 days (configurable via `LLMOPS_SPAN_RETENTION_DAYS`).
-- **Aggregated Hourly Metrics:** Retained for 180 days.
-- **Evaluation & Registry Records:** Retained indefinitely for audit compliance.
+| Threat ID | Threat Vector & Attack | Impact | Architectural Mitigation Control | Residual Risk |
+| :--- | :--- | :--- | :--- | :--- |
+| **TH-01** | **Trace Injection / Log Forgery:** Adversary submits crafted input to pollute telemetry fields | Distorted metrics; false alerts | Strict Pydantic parsing; string sanitization; typed span schemas | Low |
+| **TH-02** | **Telemetry Secret Leakage:** Prompts containing API keys or PII serialized to telemetry | Data exposure in analytics | Ingress secret stripping; Keyed HMAC for arguments; DLP masking | Low |
+| **TH-03** | **Cross-Tenant Telemetry Leak:** Tenant B observes Tenant A's usage, spend, or queries | Confidentiality breach | Parameterized SQL (`tenant_id`); Strict RBAC on API endpoints | Low |
+| **TH-04** | **Model Identity Drift:** Upstream provider silently swaps model backend | Invalid benchmark conclusions | Logging `requested_model`, `actual_model`, and `provider_route` | Low |
+| **TH-05** | **Unauthorized Activation:** Attacker activates unapproved prompt or model version | System compromise; degraded quality | State machine (`APPROVED` required); DB row locking; RBAC gate | Low |
+| **TH-06** | **Pricing Manipulation:** Inaccurate pricing config leads to financial miscalculation | Underbilled usage | Multi-tier cost record (`pricing_known`, `pricing_snapshot_ts`) | Low |
+| **TH-07** | **Rollback Abuse:** Malicious actor forces arbitrary rollback of security policy | Security degradation | Rollback restricted to `previous_active_version`; Audit logging | Low |
+| **TH-08** | **Metric Poisoning:** Flooding synthetic errors to trigger false provider circuit breakers | Denial of service on provider | IP/Tenant rate limiting; Deduplicated anomaly alerting | Low |
+| **TH-09** | **Offline Hash Cracking:** Attacker extracts short hashes of low-entropy arguments | PII de-anonymization | Keyed HMAC-SHA256 with rotatable server-side salt | Low |
+| **TH-10** | **Unbounded Storage Growth:** Runaway telemetry volume exhausts database disk | Platform outage | Range partitioning; Configurable retention; $O(1)$ DDL drops | Low |
 
 ---
 
-## 12. Model & Configuration Release Governance
+## 20. Comprehensive Verification & Testing Strategy
 
-### 12.1 Lifecycle State Machine
-
-Every Model, Prompt, Retrieval Config, and Guardrail Policy traverses a strict state machine:
-
-```
-[ DRAFT ] ──► [ EVALUATING ] ──► [ APPROVED ] ──► [ ACTIVE ] ──► [ DEPRECATED ] ──► [ RETIRED ]
-                     │                 │
-                     ▼                 ▼
-             [ FAILED EVAL ]    [ REJECTED ]
-```
-
-### 12.2 Promotion Requirements & Rollback Controls
-
-1. **Promotion to `ACTIVE` requires:**
-   - Benchmark evaluation executed with $\ge 95\%$ Grounding and $0.0\%$ Security regressions.
-   - Exact Git commit and configuration SHA-256 checksum recorded.
-   - Formal approval audit record.
-2. **Instant Rollback Control:**
-   - Every active entity references its `previous_active_version`.
-   - Reverting to a known-good configuration requires an atomic pointer update without code deployment.
+Phase 7 implementation will be validated by a dedicated test suite covering:
+1. **Trace Correlation Tests:** Assert end-to-end propagation of `request_id`, `trace_id`, `run_id`, and `tenant_id`.
+2. **Model Identity Tests:** Verify correct logging when `requested_model` differs from `actual_model` or fallback occurs.
+3. **HMAC & Secret Safety Tests:** Assert zero raw secrets, passwords, or unkeyed PII in telemetry rows.
+4. **Registry Concurrency Tests:** Verify atomic state transitions and zero race conditions under 10 concurrent activation requests.
+5. **Evaluation Gate Policy Tests:** Assert promotion succeeds only when all `EvaluationGatePolicy` criteria pass.
+6. **Percentile Guard Tests:** Assert `insufficient_data` emitted when $N < 30$.
+7. **Alert Deduplication Tests:** Verify that 100 identical provider errors produce exactly 1 firing alert.
+8. **Retention Pruning Tests:** Verify scheduled partition drop leaves active and registry data uncorrupted.
 
 ---
 
-## 13. Failure Semantics & Reliability Guarantees
-
-| Telemetry Class | Failure Mode | System Policy | Rationale |
-| :--- | :--- | :--- | :--- |
-| **Operational Spans & Metrics** | PostgreSQL insert timeout / buffer full | **Fail-Open (Log Warning)** | Observability telemetry must never crash active client AI inference. |
-| **Security Audit Events** | DB persistence failure for blocked injection / DLP | **Fail-Closed (Retry Buffer / Reject)** | Security compliance requires immutable records of high-severity violations. |
-| **Evaluations & Registry Reads** | Registry lookup failure | **Fail-Closed (Fallback to Hard Pinned Default)** | Prevents unversioned or untrusted runtime configurations from executing. |
-
----
-
-## 14. Repository Structure Proposal
-
-All Phase 7 code will be organized under a dedicated, modular package:
+## 21. Repository Module Structure
 
 ```
 services/api/aegisai/llmops/
 ├── __init__.py
-├── contracts.py              # Strongly-typed span, trace, and telemetry contracts
-├── collector.py              # Non-blocking async span collector & buffer
+├── contracts.py              # Pydantic schemas for spans, traces, and registries
+├── collector.py              # Async non-blocking span collector & batch buffer
 ├── registry/
 │   ├── __init__.py
-│   ├── models.py             # ModelRegistry implementation
-│   ├── prompts.py            # PromptRegistry implementation
-│   ├── retrieval.py          # RetrievalConfigRegistry implementation
-│   └── guardrails.py         # GuardrailPolicyRegistry implementation
+│   ├── models.py             # ModelRegistry service
+│   ├── prompts.py            # PromptRegistry service
+│   ├── retrieval.py          # RetrievalConfigRegistry service
+│   └── guardrails.py         # GuardrailPolicyRegistry service
 ├── cost/
 │   ├── __init__.py
-│   ├── calculator.py         # Token & USD cost aggregation engine
-│   └── budgets.py            # Cost tracking bridge to AgentLimitsEngine
+│   ├── calculator.py         # Multi-tier token and USD cost engine
+│   └── bridge.py             # LimitsEngine integration bridge
 ├── metrics/
 │   ├── __init__.py
-│   ├── latency.py            # Multi-point percentile latency tracker
+│   ├── latency.py            # Latency breakdown & min-sample percentile tracker
 │   └── reliability.py        # Error rate, 429, fallback, and SLO tracker
 ├── eval/
 │   ├── __init__.py
-│   ├── tracker.py            # Experiment & evaluation run repository
+│   ├── gates.py              # Versioned EvaluationGatePolicy engine
+│   ├── tracker.py            # Experiment and evaluation run repository
 │   └── comparison.py         # Multi-variant statistical comparison engine
 └── alerts/
     ├── __init__.py
-    ├── engine.py             # Anomaly detector & deduplicating alerting engine
-    └── rules.py              # Defined alert triggers & severity mappings
+    ├── engine.py             # Baseline anomaly detector & deduplication engine
+    └── rules.py              # Built-in alert rules and severity definitions
 ```
 
 ---
 
-## 15. Explicit Non-Goals for Phase 7
+## 22. Explicit Non-Goals for Phase 7
 
-To maintain engineering discipline and prevent architectural over-engineering:
-- ❌ **No Kafka / RabbitMQ:** PostgreSQL async batch insertion easily handles Beta transaction volumes ($< 500\text{ RPS}$).
-- ❌ **No ClickHouse / TimeScaleDB:** Premature storage engines before multi-terabyte telemetry scale is demonstrated.
-- ❌ **No Temporal / Celery:** LLMOps in Phase 7 is observation and metadata governance, not a distributed task worker.
-- ❌ **No External Observability SaaS Dependencies:** No mandatory Datadog, LangSmith, Arize, or Weights & Biases dependencies. The platform is 100% self-hosted and privacy-compliant.
-- ❌ **No Fine-Tuning or Model Training:** Reserved for future Phase 8 milestones.
+- ❌ **No External Message Queues (Kafka / RabbitMQ)**
+- ❌ **No Distributed Task Workers (Temporal / Celery)**
+- ❌ **No Columnar Databases (ClickHouse / TimescaleDB) in initial Beta**
+- ❌ **No Third-Party Telemetry SaaS Vendors (Datadog / LangSmith / W&B)**
+- ❌ **No Model Fine-Tuning or Training (Phase 8)**
 
 ---
 
-## 16. Sub-Phase Execution Roadmap (Phase 7.0 to 7.10)
+## 23. Sub-Phase Execution Roadmap (Phase 7.0 to 7.9)
 
 ```
-7.0   LLMOps HLD & Requirements                     ← [COMPLETED / NOW SUBMITTED]
-7.0R  Architecture Challenge & Threat Review
-7.0S  Low-Level Design (LLD) & DB Schema Specs
-7.1   Unified Trace & Telemetry Core Engine
-7.2   Model & Provider Registry Implementation
-7.3   Prompt, Retrieval & Policy Registry Implementation
-7.4   Experimentation & Evaluation Tracking Subsystem
-7.5   Cost, Latency & Reliability Monitoring Subsystem
-7.6   FastAPI Operational Dashboard Endpoints
-7.7   SLO Tracking & Deduplicating Alerting Engine
-7.8   Release, Promotion & Rollback Controls
-7.9   Live End-to-End LLMOps Integration Suite
-7.10  Final LLMOps Security & Reliability Audit Gate
+7.0   LLMOps HLD & Architecture Requirements          ← [COMPLETED]
+7.0R  Architecture Challenge & Corrections Review     ← [COMPLETED]
+7.0S  Low-Level Design (LLD) & DB Schema Specs        ← [NEXT]
+7.1   Telemetry Core & Async Span Collector
+7.2   Registries (Model, Prompt, RAG, Guardrail)
+7.3   Experimentation, Evals & Versioned Gate Policies
+7.4   Cost, Latency & Reliability Analytics Engine
+7.5   Operational Dashboard API Endpoints
+7.6   Deduplicating Alerting Engine & SLO Tracking
+7.7   Atomic Promotion & Rollback Governance Controls
+7.8   Live End-to-End LLMOps Integration Suite
+7.9   Final LLMOps Security & Reliability Sign-Off
 ```
 
 ---
 
-## 17. Final Assessment & Gate Status
+## 24. Final Assessment & Gate Status
 
-**Phase 7.0 Status:** **✅ READY FOR 7.0R (Architecture Challenge)**
+**Phase 7.0R Status:** **✅ READY FOR 7.0S (Low-Level Design & Schema Specification)**
