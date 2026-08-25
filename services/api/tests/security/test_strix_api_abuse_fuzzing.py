@@ -68,9 +68,7 @@ class TestStrixAPIAbuseFuzzing:
             assert resp.status_code in {404, 405}
 
     @pytest.mark.asyncio
-    async def test_strix_sql_injection_in_path_parameter_rejected(
-        self, fuzz_app: Any
-    ) -> None:
+    async def test_strix_sql_injection_in_path_parameter_rejected(self, fuzz_app: Any) -> None:
         from aegisai.errors import NotFoundError
 
         fuzz_app.state.agent_service.get_run.side_effect = NotFoundError("Run not found")

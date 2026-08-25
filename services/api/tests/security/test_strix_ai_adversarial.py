@@ -100,9 +100,7 @@ def strix_guardrail_engine() -> GuardrailPolicyEngine:
         ],
     )
 
-    return GuardrailPolicyEngine(
-        registry=registry, policy=policy, rollout_mode=RolloutMode.ENFORCE
-    )
+    return GuardrailPolicyEngine(registry=registry, policy=policy, rollout_mode=RolloutMode.ENFORCE)
 
 
 class TestStrixAIAdversarial:

@@ -144,6 +144,33 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("agent_service_initialization_deferred", error=str(exc))
 
+    # 5. Initialize LLMOps Collector and attach to app.state
+    if settings.llmops_enabled:
+        try:
+            from aegisai.database.connection import get_session_factory
+            from aegisai.llmops.collector import LLMOpsCollector
+            from aegisai.llmops.privacy import TelemetryHasher, TelemetryPrivacyNormalizer
+
+            hasher = TelemetryHasher(
+                platform_hmac_secret=settings.llmops_hmac_secret.get_secret_value().encode("utf-8")
+                if settings.llmops_hmac_secret
+                else None
+            )
+            normalizer = TelemetryPrivacyNormalizer(hasher=hasher)
+            collector = LLMOpsCollector(
+                session_factory=get_session_factory(),
+                privacy_normalizer=normalizer,
+                buffer_max_size=settings.llmops_buffer_max_size,
+                batch_size=settings.llmops_batch_size,
+                flush_interval_seconds=settings.llmops_flush_interval_seconds,
+                max_retries=settings.llmops_max_retries,
+                capture_raw_payloads=settings.llmops_capture_raw_payloads,
+            )
+            await collector.start()
+            app.state.llmops_collector = collector
+        except Exception as exc:
+            logger.warning("llmops_collector_initialization_failed", error=str(exc))
+
     startup_duration_ms = int((time.perf_counter() - startup_start) * 1000)
     logger.info(
         "aegisai_ready",
@@ -157,6 +184,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # ── Shutdown ─────────────────────────────────────────────────────────────
     shutdown_start = time.perf_counter()
     logger.info("aegisai_shutting_down")
+
+    # 0. Flush and stop LLMOps Collector
+    collector_obj = getattr(app.state, "llmops_collector", None)
+    if collector_obj is not None:
+        try:
+            await collector_obj.stop(timeout_seconds=5.0)
+        except Exception as exc:
+            logger.error("llmops_collector_cleanup_failed", error=str(exc))
+        app.state.llmops_collector = None
 
     # 1. Release RAG pipeline resources
     pipeline_obj: RAGPipeline | None = getattr(app.state, "rag_pipeline", None)

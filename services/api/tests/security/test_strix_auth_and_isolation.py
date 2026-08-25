@@ -109,9 +109,7 @@ class TestStrixAuthAndIsolation:
         app.dependency_overrides[get_settings] = lambda: settings
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 json={"task": "list files"},
@@ -132,9 +130,7 @@ class TestStrixAuthAndIsolation:
         app.dependency_overrides[get_settings] = lambda: settings
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 headers={"Authorization": "Bearer not.a.valid.jwt.token"},
@@ -157,9 +153,7 @@ class TestStrixAuthAndIsolation:
         test_verifier = JWTTokenVerifier(settings=settings, jwks_client=jwks_client)
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 headers={"Authorization": f"Bearer {expired_token}"},
@@ -183,9 +177,7 @@ class TestStrixAuthAndIsolation:
         test_verifier = JWTTokenVerifier(settings=settings, jwks_client=jwks_client)
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 headers={"Authorization": f"Bearer {forged_token}"},
@@ -210,9 +202,7 @@ class TestStrixAuthAndIsolation:
         test_verifier = JWTTokenVerifier(settings=settings, jwks_client=jwks_client)
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 headers={"Authorization": f"Bearer {bad_issuer_token}"},
@@ -237,9 +227,7 @@ class TestStrixAuthAndIsolation:
         test_verifier = JWTTokenVerifier(settings=settings, jwks_client=jwks_client)
         app.dependency_overrides[get_jwt_verifier] = lambda: test_verifier
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/agents/runs",
                 headers={"Authorization": f"Bearer {bad_aud_token}"},

@@ -769,3 +769,182 @@ class ToolExecution(Base):
 
     def __repr__(self) -> str:
         return f"<ToolExecution id={self.id} tool={self.tool_name} status={self.status}>"
+
+
+# ─── LLMOps Models (Phase 7) ──────────────────────────────────────────────────
+
+
+class LLMOpsSpanModel(Base):
+    """Persisted timed operational span in the llmops schema."""
+
+    __tablename__ = "spans"
+    __table_args__ = {"schema": "llmops"}
+
+    span_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    start_time: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        primary_key=True,
+        nullable=False,
+    )
+    trace_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    parent_span_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+    )
+    request_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
+    span_name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    span_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    end_time: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    duration_ms: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="ok",
+    )
+    error_code: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    requested_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    actual_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    provider: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    provider_route: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    fallback_used: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=False,
+    )
+    prompt_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    completion_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    total_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    cost_usd: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    attributes: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsSpan id={self.span_id} type={self.span_type} status={self.status}>"
+
+
+class LLMOpsEventModel(Base):
+    """Persisted point-in-time telemetry event in the llmops schema."""
+
+    __tablename__ = "events"
+    __table_args__ = {"schema": "llmops"}
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    trace_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    request_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
+    event_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    classification: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="debug",
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        server_default=sa.func.now(),
+    )
+    attributes: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<LLMOpsEvent id={self.event_id} type={self.event_type} class={self.classification}>"
+        )

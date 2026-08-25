@@ -316,6 +316,53 @@ class Settings(BaseSettings):
         description="Enable transformation service to redact sensitive spans on SANITIZE",
     )
 
+    # ─── LLMOps Configuration (Phase 7) ───────────────────────────────────────
+    llmops_enabled: bool = Field(
+        default=True,
+        description="Master toggle for LLMOps telemetry and observability layer",
+    )
+    llmops_buffer_max_size: int = Field(
+        default=10_000,
+        ge=100,
+        le=100_000,
+        description="Maximum capacity of in-memory async span buffer before backpressure drop",
+    )
+    llmops_batch_size: int = Field(
+        default=100,
+        ge=1,
+        le=1000,
+        description="Maximum spans drained and inserted per PostgreSQL batch transaction",
+    )
+    llmops_flush_interval_seconds: float = Field(
+        default=1.0,
+        ge=0.05,
+        le=30.0,
+        description="Maximum seconds between automated background buffer flushes",
+    )
+    llmops_max_retries: int = Field(
+        default=3,
+        ge=0,
+        le=10,
+        description="Maximum retry attempts on transient database errors during batch flush",
+    )
+    llmops_hmac_secret: SecretStr | None = Field(
+        default=None,
+        description="Secret key for tenant-scoped HMAC-SHA256 telemetry identifier hashing",
+    )
+    llmops_capture_raw_payloads: bool = Field(
+        default=False,
+        description=(
+            "Debug mode: Capture raw prompt and response payloads. "
+            "HARD-LOCKED to False in production."
+        ),
+    )
+    llmops_span_retention_days: int = Field(
+        default=30,
+        ge=1,
+        le=365,
+        description="Configured retention period in days for raw telemetry spans",
+    )
+
     # ─── Derived helpers (not from env) ───────────────────────────────────────
     @property
     def is_production(self) -> bool:
