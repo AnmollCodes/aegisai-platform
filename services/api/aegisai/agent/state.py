@@ -75,6 +75,7 @@ class TerminationReason(StrEnum):
     MODEL_ERROR = "model_error"
     TOOL_ERROR = "tool_error"
     AUTHORIZATION_DENIED = "authorization_denied"
+    POLICY_VIOLATION = "policy_violation"
     TIMEOUT = "timeout"
     TOKEN_LIMIT = "token_limit"  # noqa: S105
     COST_LIMIT = "cost_limit"

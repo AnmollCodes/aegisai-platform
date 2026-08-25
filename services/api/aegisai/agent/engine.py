@@ -44,6 +44,13 @@ from aegisai.agent.state import (
     TerminationReason,
 )
 from aegisai.agent.state_machine import AgentStateMachine
+from aegisai.guardrails.context import GuardrailContext
+from aegisai.guardrails.engine import GuardrailPolicyEngine
+from aegisai.guardrails.enums import (
+    GuardrailDecision,
+    GuardrailType,
+    SubjectType,
+)
 from aegisai.logging import get_logger
 from aegisai.models.gateway import ModelGateway
 from aegisai.models.types import (
@@ -112,12 +119,14 @@ class AgentExecutionEngine:
         authorizer: ToolAuthorizer,
         executor: ToolExecutor,
         default_limits: AgentLimits | None = None,
+        guardrail_policy_engine: GuardrailPolicyEngine | None = None,
     ) -> None:
         self.model_gateway = model_gateway
         self.registry = registry
         self.authorizer = authorizer
         self.executor = executor
         self.default_limits = default_limits or AgentLimits()
+        self.guardrail_policy_engine = guardrail_policy_engine
         self._cancelled_runs: set[str] = set()
 
     def cancel_run(self, run_id: str) -> None:
@@ -154,6 +163,29 @@ class AgentExecutionEngine:
             )
             return self._build_result(state, t_start)
 
+        guardrail_context = GuardrailContext(
+            request_id=request.context.request_id or run_id,
+            tenant_id=tenant_id,
+            user_id=request.context.user_id,
+            user_role=request.context.user_role,
+        )
+
+        # InputGuard Evaluation
+        if self.guardrail_policy_engine:
+            input_eval = await self.guardrail_policy_engine.evaluate_boundary(
+                guard_types=[GuardrailType.INPUT],
+                payload=request.task,
+                context=guardrail_context,
+                subject_type=SubjectType.REQUEST,
+            )
+            if input_eval.final_decision == GuardrailDecision.BLOCK and input_eval.is_blocked:
+                sm.transition_to(
+                    AgentStatus.FAILED,
+                    reason=f"Task input blocked by guardrail policy: {input_eval.block_reason}",
+                    termination_reason=TerminationReason.POLICY_VIOLATION,
+                )
+                return self._build_result(state, t_start)
+
         # Pre-filter tool definitions for LLM prompt
         authorized_tools = self.registry.get_definitions_for_context(
             tenant_id=tenant_id,
@@ -178,14 +210,10 @@ class AgentExecutionEngine:
                 break
 
             # Renew lease heartbeat before every model dispatch.
-            # This proves the run is alive even during long model calls.
-            # The callback is injected by AgentService (async, SQL-level) but the engine
-            # stays fully decoupled from SQL — it only calls an opaque coroutine.
             if request.heartbeat_callback is not None:
                 try:
                     await request.heartbeat_callback()
                 except Exception as hb_err:
-                    # Heartbeat failure must never abort execution — log and continue.
                     logger.warning(
                         "agent_heartbeat_callback_failed",
                         run_id=run_id,
@@ -270,7 +298,31 @@ class AgentExecutionEngine:
 
             # 3.4 Handle Final Text Answer (No Tool Calls)
             if not llm_response.tool_calls:
-                state.final_answer = llm_response.content
+                final_text = llm_response.content
+                if self.guardrail_policy_engine:
+                    output_eval = await self.guardrail_policy_engine.evaluate_boundary(
+                        guard_types=[GuardrailType.OUTPUT],
+                        payload=final_text,
+                        context=guardrail_context,
+                        subject_type=SubjectType.RESPONSE,
+                    )
+                    if (
+                        output_eval.final_decision == GuardrailDecision.BLOCK
+                        and output_eval.is_blocked
+                    ):
+                        sm.transition_to(
+                            AgentStatus.FAILED,
+                            reason=(
+                                "Final answer blocked by guardrail policy: "
+                                f"{output_eval.block_reason}"
+                            ),
+                            termination_reason=TerminationReason.POLICY_VIOLATION,
+                        )
+                        break
+                    if output_eval.final_decision == GuardrailDecision.SANITIZE:
+                        final_text = str(output_eval.effective_payload)
+
+                state.final_answer = final_text
                 sm.transition_to(AgentStatus.FINALIZING, reason="Model provided final answer")
                 sm.transition_to(
                     AgentStatus.COMPLETED,
@@ -309,6 +361,48 @@ class AgentExecutionEngine:
                         AgentStatus.TOOL_VALIDATING,
                         reason=f"Validating next tool '{tool_name}' in batch",
                     )
+
+                # ToolGuard Pre-Authorization Evaluation
+                if self.guardrail_policy_engine:
+                    tool_eval = await self.guardrail_policy_engine.evaluate_boundary(
+                        guard_types=[GuardrailType.TOOL],
+                        payload={"name": tool_name, "arguments": raw_args, "id": tool_call_id},
+                        context=guardrail_context,
+                        subject_type=SubjectType.TOOL_CALL,
+                    )
+                    if tool_eval.final_decision == GuardrailDecision.BLOCK and tool_eval.is_blocked:
+                        limits_engine.record_tool_failure(state)
+                        sm.transition_to(
+                            AgentStatus.TOOL_FAILED,
+                            reason=(
+                                f"Tool '{tool_name}' blocked by security policy: "
+                                f"{tool_eval.block_reason}"
+                            ),
+                        )
+                        tool_step = AgentStepRecord(
+                            step_id=str(uuid.uuid4()),
+                            iteration=state.current_iteration,
+                            step_type="tool_execution",
+                            tool_name=tool_name,
+                            tool_call_id=tool_call_id,
+                            latency_ms=0,
+                            is_success=False,
+                            error_type="guardrail_policy_block",
+                        )
+                        state.record_step(tool_step)
+                        messages.append(
+                            ChatMessage(
+                                role=MessageRole.TOOL,
+                                content="Tool call rejected by security policy.",
+                                tool_call_id=tool_call_id,
+                                name=tool_name,
+                            )
+                        )
+                        sm.transition_to(
+                            AgentStatus.EVALUATING_LIMITS,
+                            reason="Evaluating post-tool limits after policy block",
+                        )
+                        continue
 
                 # Check Pre-Tool Limits
                 pre_tool_limit = limits_engine.check_before_tool_execution(state)
@@ -383,6 +477,24 @@ class AgentExecutionEngine:
                         termination_reason=post_tool_limit.termination_reason,
                     )
                     break
+
+                # ContextGuard Evaluation on tool result output
+                tool_output = (
+                    str(tool_result.result_data)
+                    if tool_result.result_data is not None
+                    else tool_result.error_message
+                )
+                if self.guardrail_policy_engine:
+                    ctx_eval = await self.guardrail_policy_engine.evaluate_boundary(
+                        guard_types=[GuardrailType.CONTEXT],
+                        payload=tool_output,
+                        context=guardrail_context,
+                        subject_type=SubjectType.TOOL_RESULT,
+                    )
+                    if ctx_eval.final_decision == GuardrailDecision.BLOCK and ctx_eval.is_blocked:
+                        tool_output = (
+                            "Tool output contained unescaped system tokens or context poisoning."
+                        )
 
                 # Append Tool Response to Messages for Next Model Cycle
                 tool_payload_str = (
