@@ -123,7 +123,14 @@ class DLPGuard(Guardrail):
             context.metadata.get("rule_action") or context.metadata.get("dlp_action") or ""
         ).lower()
 
-        if rule_action == "sanitize":
+        # Sanitize if policy requests it, or if findings are non-critical PII (e.g., email, phone)
+        is_non_critical_pii = (
+            not has_secrets
+            and not has_creds
+            and highest_severity in {GuardrailSeverity.LOW, GuardrailSeverity.MEDIUM}
+        )
+
+        if rule_action == "sanitize" or (is_non_critical_pii and rule_action != "block"):
             transform = self._redaction_service.redact(payload_str, findings)
             return GuardrailDecisionRecord(
                 guard_type=self.guard_type,

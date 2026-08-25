@@ -13,7 +13,7 @@ from typing import Any, ClassVar
 from aegisai.guardrails.context import GuardrailContext
 from aegisai.guardrails.contracts import Guardrail
 from aegisai.guardrails.decisions import GuardrailDecisionRecord
-from aegisai.guardrails.detectors.base import DLPDetector, DLPFinding
+from aegisai.guardrails.detectors.base import DLPDetector, DLPFinding, FindingCategory
 from aegisai.guardrails.detectors.credentials import CredentialDetector
 from aegisai.guardrails.detectors.pii import PIIDetector
 from aegisai.guardrails.detectors.secrets import SecretDetector
@@ -101,11 +101,23 @@ class OutputGuard(Guardrail):
                 }.get(s, 0),
             )
 
+            has_secrets = any(
+                f.finding_type.category == FindingCategory.SECRET for f in dlp_findings
+            )
+            has_creds = any(
+                f.finding_type.category == FindingCategory.CREDENTIAL for f in dlp_findings
+            )
+            is_non_critical_pii = (
+                not has_secrets
+                and not has_creds
+                and highest_severity in {GuardrailSeverity.LOW, GuardrailSeverity.MEDIUM}
+            )
+
             rule_action = (
                 context.metadata.get("rule_action") or context.metadata.get("output_action") or ""
             ).lower()
 
-            if rule_action == "sanitize":
+            if rule_action == "sanitize" or (is_non_critical_pii and rule_action != "block"):
                 transform_res = self._redactor.redact(answer_str, dlp_findings)
                 return GuardrailDecisionRecord(
                     guard_type=self.guard_type,
@@ -159,7 +171,13 @@ class OutputGuard(Guardrail):
 
         # 2. Citation Verification (if retrieved chunks are present)
         if retrieved_chunks is not None:
-            verification_report = CitationVerifier.verify(answer_str, retrieved_chunks)
+            normalized_chunks: list[ScoredChunk] = []
+            for chk in retrieved_chunks:
+                if isinstance(chk, ScoredChunk):
+                    normalized_chunks.append(chk)
+                elif isinstance(chk, dict):
+                    normalized_chunks.append(ScoredChunk.model_validate(chk))
+            verification_report = CitationVerifier.verify(answer_str, normalized_chunks)
 
             if (
                 verification_report.invalid_citations_count > 0

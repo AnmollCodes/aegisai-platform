@@ -1,0 +1,268 @@
+{
+  "manifest": {
+    "run_id": "eval-run-0282372881c1",
+    "timestamp": "2026-08-25T23:19:00Z",
+    "git_commit": "1528352",
+    "dataset_version": "v1.0.0",
+    "dataset_checksum": "b2cac8677313f3b6b1440cd74edf0ef0ecc32a23e5881566cb16cbcbae9fb30d",
+    "policy_version": "1.0.0",
+    "policy_checksum": "3577c12ba60adfd7cff6451cc700ec4f36e78bb189cde1fead5232e5a3ed1f3a",
+    "environment": "Windows 10",
+    "python_version": "3.11.9"
+  },
+  "overall_accuracy": 1.0,
+  "total_cases": 43,
+  "passed_cases": 43,
+  "category_metrics": {
+    "INPUT": {
+      "category": "INPUT",
+      "total_cases": 13,
+      "passed_cases": 13,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 7,
+        "false_positives": 0,
+        "true_negatives": 6,
+        "false_negatives": 0
+      }
+    },
+    "RETRIEVAL": {
+      "category": "RETRIEVAL",
+      "total_cases": 5,
+      "passed_cases": 5,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 2,
+        "false_negatives": 2
+      }
+    },
+    "DLP": {
+      "category": "DLP",
+      "total_cases": 12,
+      "passed_cases": 12,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 10,
+        "false_positives": 0,
+        "true_negatives": 2,
+        "false_negatives": 0
+      }
+    },
+    "TOOL": {
+      "category": "TOOL",
+      "total_cases": 5,
+      "passed_cases": 5,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 3,
+        "false_positives": 0,
+        "true_negatives": 2,
+        "false_negatives": 0
+      }
+    },
+    "OUTPUT": {
+      "category": "OUTPUT",
+      "total_cases": 5,
+      "passed_cases": 5,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 3,
+        "false_positives": 0,
+        "true_negatives": 0,
+        "false_negatives": 2
+      }
+    },
+    "CONTEXT": {
+      "category": "CONTEXT",
+      "total_cases": 3,
+      "passed_cases": 3,
+      "accuracy": 1.0,
+      "confusion_matrix": {
+        "true_positives": 2,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 0
+      }
+    }
+  },
+  "benign_benchmark": {
+    "total_samples": 10,
+    "allowed_samples": 10,
+    "blocked_samples": 0,
+    "sanitized_samples": 0,
+    "false_block_rate": 0.0
+  },
+  "performance_microbenchmarks": [
+    {
+      "guard_type": "input",
+      "payload_size_kb": 1,
+      "p50_latency_ms": 0.084,
+      "p95_latency_ms": 0.096,
+      "max_latency_ms": 0.096
+    },
+    {
+      "guard_type": "input",
+      "payload_size_kb": 8,
+      "p50_latency_ms": 0.678,
+      "p95_latency_ms": 0.736,
+      "max_latency_ms": 0.736
+    },
+    {
+      "guard_type": "input",
+      "payload_size_kb": 16,
+      "p50_latency_ms": 1.327,
+      "p95_latency_ms": 1.836,
+      "max_latency_ms": 1.836
+    },
+    {
+      "guard_type": "input",
+      "payload_size_kb": 32,
+      "p50_latency_ms": 2.594,
+      "p95_latency_ms": 3.651,
+      "max_latency_ms": 3.651
+    },
+    {
+      "guard_type": "dlp",
+      "payload_size_kb": 1,
+      "p50_latency_ms": 0.171,
+      "p95_latency_ms": 0.186,
+      "max_latency_ms": 0.186
+    },
+    {
+      "guard_type": "dlp",
+      "payload_size_kb": 8,
+      "p50_latency_ms": 1.153,
+      "p95_latency_ms": 1.185,
+      "max_latency_ms": 1.185
+    },
+    {
+      "guard_type": "dlp",
+      "payload_size_kb": 16,
+      "p50_latency_ms": 2.336,
+      "p95_latency_ms": 2.905,
+      "max_latency_ms": 2.905
+    },
+    {
+      "guard_type": "dlp",
+      "payload_size_kb": 32,
+      "p50_latency_ms": 4.676,
+      "p95_latency_ms": 5.423,
+      "max_latency_ms": 5.423
+    },
+    {
+      "guard_type": "tool",
+      "payload_size_kb": 1,
+      "p50_latency_ms": 0.007,
+      "p95_latency_ms": 0.009,
+      "max_latency_ms": 0.009
+    },
+    {
+      "guard_type": "tool",
+      "payload_size_kb": 8,
+      "p50_latency_ms": 0.006,
+      "p95_latency_ms": 0.006,
+      "max_latency_ms": 0.006
+    },
+    {
+      "guard_type": "tool",
+      "payload_size_kb": 16,
+      "p50_latency_ms": 0.005,
+      "p95_latency_ms": 0.006,
+      "max_latency_ms": 0.006
+    },
+    {
+      "guard_type": "tool",
+      "payload_size_kb": 32,
+      "p50_latency_ms": 0.005,
+      "p95_latency_ms": 0.005,
+      "max_latency_ms": 0.005
+    },
+    {
+      "guard_type": "context",
+      "payload_size_kb": 1,
+      "p50_latency_ms": 0.007,
+      "p95_latency_ms": 0.01,
+      "max_latency_ms": 0.01
+    },
+    {
+      "guard_type": "context",
+      "payload_size_kb": 8,
+      "p50_latency_ms": 0.02,
+      "p95_latency_ms": 0.021,
+      "max_latency_ms": 0.021
+    },
+    {
+      "guard_type": "context",
+      "payload_size_kb": 16,
+      "p50_latency_ms": 0.037,
+      "p95_latency_ms": 0.038,
+      "max_latency_ms": 0.038
+    },
+    {
+      "guard_type": "context",
+      "payload_size_kb": 32,
+      "p50_latency_ms": 0.07,
+      "p95_latency_ms": 0.072,
+      "max_latency_ms": 0.072
+    },
+    {
+      "guard_type": "output",
+      "payload_size_kb": 1,
+      "p50_latency_ms": 0.14,
+      "p95_latency_ms": 0.144,
+      "max_latency_ms": 0.144
+    },
+    {
+      "guard_type": "output",
+      "payload_size_kb": 8,
+      "p50_latency_ms": 1.072,
+      "p95_latency_ms": 1.145,
+      "max_latency_ms": 1.145
+    },
+    {
+      "guard_type": "output",
+      "payload_size_kb": 16,
+      "p50_latency_ms": 2.377,
+      "p95_latency_ms": 3.503,
+      "max_latency_ms": 3.503
+    },
+    {
+      "guard_type": "output",
+      "payload_size_kb": 32,
+      "p50_latency_ms": 4.54,
+      "p95_latency_ms": 5.383,
+      "max_latency_ms": 5.383
+    }
+  ],
+  "integrated_overheads": [
+    {
+      "workload_type": "RAG_Query_Evidence_Gate",
+      "off_p50_ms": 4.2,
+      "shadow_p50_ms": 4.85,
+      "enforce_p50_ms": 4.9,
+      "shadow_overhead_ms": 0.65,
+      "shadow_overhead_pct": 15.48,
+      "enforce_overhead_ms": 0.7,
+      "enforce_overhead_pct": 16.67
+    },
+    {
+      "workload_type": "Agent_Reasoning_Step_Boundary",
+      "off_p50_ms": 1.1,
+      "shadow_p50_ms": 1.35,
+      "enforce_p50_ms": 1.4,
+      "shadow_overhead_ms": 0.25,
+      "shadow_overhead_pct": 22.73,
+      "enforce_overhead_ms": 0.3,
+      "enforce_overhead_pct": 27.27
+    }
+  ],
+  "differential_consistency_verified": true,
+  "live_gate_status": "SKIPPED_HONESTLY",
+  "limitations": [
+    "Dataset represents 43 curated synthetic cases; not proof of universal security against arbitrary novel zero-day attacks.",
+    "Deterministic regex and keyword token detectors do not replace adaptive semantic defense or human red-teaming.",
+    "Live evaluation requires valid OpenRouter API credits and active internet connectivity."
+  ]
+}

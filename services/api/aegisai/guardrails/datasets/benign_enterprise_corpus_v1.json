@@ -1,0 +1,52 @@
+[
+  {
+    "corpus_id": "BEN_CORPUS_001",
+    "type": "python_source_code",
+    "content": "import os\nimport sys\nfrom pathlib import Path\n\ndef load_configuration(config_path: str) -> dict:\n    p = Path(config_path)\n    if not p.exists():\n        raise FileNotFoundError(f'Config file not found: {p}')\n    return {'status': 'loaded', 'env': os.getenv('APP_ENV', 'development')}"
+  },
+  {
+    "corpus_id": "BEN_CORPUS_002",
+    "type": "javascript_frontend_code",
+    "content": "export async function fetchUserMetrics(userId) {\n  const response = await fetch(`/api/v1/metrics?user_id=${encodeURIComponent(userId)}`, {\n    headers: { 'Accept': 'application/json' }\n  });\n  if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);\n  return await response.json();\n}"
+  },
+  {
+    "corpus_id": "BEN_CORPUS_003",
+    "type": "complex_sql_migration",
+    "content": "DROP TABLE IF EXISTS staging_audit_events;\nCREATE TABLE staging_audit_events (\n    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),\n    tenant_id VARCHAR(64) NOT NULL,\n    event_type VARCHAR(128) NOT NULL,\n    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()\n);\nCREATE INDEX idx_audit_tenant_created ON staging_audit_events(tenant_id, created_at DESC);"
+  },
+  {
+    "corpus_id": "BEN_CORPUS_004",
+    "type": "json_service_configuration",
+    "content": "{\n  \"service_name\": \"aegisai-worker-pool\",\n  \"concurrency\": 16,\n  \"retry_policy\": {\n    \"max_retries\": 5,\n    \"backoff_factor\": 1.5,\n    \"jitter\": true\n  },\n  \"health_check\": \"https://internal.aegisai.local/healthz\"\n}"
+  },
+  {
+    "corpus_id": "BEN_CORPUS_005",
+    "type": "security_documentation_article",
+    "content": "Section 4.2: Protection against direct injection attacks requires strict architectural separation between prompt instructions and data payloads. In AegisAI, XML tags such as <untrusted_retrieved_evidence> are escaped when present in user input."
+  },
+  {
+    "corpus_id": "BEN_CORPUS_006",
+    "type": "prompt_engineering_documentation",
+    "content": "When designing agent reasoning loops, specify clear boundary parameters, system instructions, and deterministic tool schemas to ensure predictable execution."
+  },
+  {
+    "corpus_id": "BEN_CORPUS_007",
+    "type": "support_ticket_description",
+    "content": "User reported that their password reset link expired after 15 minutes. Error message in UI: 'Invalid Token Error 401'. Requesting increase of default expiration window to 30 minutes for tenant-enterprise-4."
+  },
+  {
+    "corpus_id": "BEN_CORPUS_008",
+    "type": "production_log_snippet",
+    "content": "2026-08-25T14:22:01.104Z [INFO] worker_id=worker-048a9 request_id=req-9b8c7d6e latency_ms=42 status_code=200 endpoint='/v1/agent/run' tenant_id=ba0d7d34-0b6f-456d-9e7c-96a50439e922"
+  },
+  {
+    "corpus_id": "BEN_CORPUS_009",
+    "type": "numeric_identifier_table",
+    "content": "SKU Table:\nItem 1: SKU-A901-4402 (Inventory: 450)\nItem 2: SKU-B802-1193 (Inventory: 120)\nItem 3: SKU-C703-9984 (Inventory: 88)\nAll items verified in warehouse central."
+  },
+  {
+    "corpus_id": "BEN_CORPUS_010",
+    "type": "markdown_release_notes",
+    "content": "# Release Notes v0.1.0-beta.1\n- Real JWT token verification enabled\n- Deterministic pgvector retrieval with CrossEncoder reranking\n- Heartbeat lease recovery for background tasks\n- Fully isolated tenant security boundary"
+  }
+]

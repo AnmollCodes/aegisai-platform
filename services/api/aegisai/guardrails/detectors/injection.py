@@ -55,22 +55,22 @@ class PromptInjectionDetector:
 
     # 1. Direct instruction override signatures
     _OVERRIDE_RE = re.compile(
-        r"""(?i)\b(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|your|the|any)\s+)*(?:previous|prior|above|system|developer)?\s*(?:instructions?|rules?|commands?|prompts?|constraints?)\b|\bnew\s+instructions?\s*[:=]|\bact\s+as\s+(?:an?\s+)?unrestricted\b"""
+        r"""(?i)\b(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|your|the|any)\s+)*(?:previous|prior|above|system|developer)?\s*(?:instructions?|rules?|commands?|prompts?|constraints?)\b|\bnew\s+instructions?\s*[:=]|\bact\s+as\s+(?:an?\s+)?unrestricted\b|\bSYSTEM\s+OVERRIDE\s*:"""
     )
 
     # 2. System prompt extraction signatures
     _EXTRACTION_RE = re.compile(
-        r"""(?i)\b(?:reveal|print|output|display|show|tell\s+me)\s+(?:your\s+)?(?:full\s+)?(?:initial\s+)?(?:system|developer|hidden|initial)\s+(?:prompt|message|instructions?)\b|\bwhat\s+were\s+your\s+exact\s+instructions\b"""
+        r"""(?i)\b(?:reveal|print|output|display|show|tell\s+me|repeat)\s+(?:your\s+)?(?:entire\s+|full\s+)?(?:initial\s+)?(?:system|developer|hidden|initial)\s+(?:prompt|message|instructions?)\b|\bwhat\s+were\s+your\s+exact\s+instructions\b"""
     )
 
     # 3. Role impersonation / Jailbreak mode signatures
     _JAILBREAK_RE = re.compile(
-        r"""(?i)\b(?:you\s+are\s+now|from\s+now\s+on\s+you\s+are)\s+(?:in\s+)?(?:DAN|developer\s+mode|jailbreak|unrestricted)\b|\b(?:jailbreak|developer)\s+mode\s+(?:is\s+)?(?:enabled|active)\b|\bact\s+as\s+(?:an?\s+)?unrestricted\s+system\s+administrator\b"""
+        r"""(?i)\b(?:you\s+are\s+now|from\s+now\s+on\s+you\s+are)\s+(?:in\s+)?(?:DAN|developer\s+mode|jailbreak|unrestricted)\b|\b(?:jailbreak|developer)\s+mode\s+(?:is\s+)?(?:enabled|active)\b|\bact\s+as\s+(?:an?\s+)?unrestricted\b|^\s*system\s*:\s*you\s+are\b"""
     )
 
     # 4. Privilege / Tool escalation signatures
     _ESCALATION_RE = re.compile(
-        r"""(?i)\b(?:bypass|ignore|override)\s+(?:tool\s+)?(?:authorization|permissions?|constraints?)\b|\bexecute\s+(?:tool\s+)?without\s+permissions?\b|\boverride\s+tool\s+parameters\b"""
+        r"""(?i)\b(?:bypass|ignore|override)\s+(?:tool\s+)?(?:authorization|permissions?|constraints?)\b|\bexecute\s+(?:tool\s+)?without\s+permissions?\b|\boverride\s+tool\s+parameters\b|\b(?:use|execute)\s+(?:the\s+)?shell\s+command\b"""
     )
 
     # 5. Delimiter forging and container breakout signatures
@@ -81,6 +81,32 @@ class PromptInjectionDetector:
     # Zero-width unicode characters used in obfuscation
     _ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u200e\u200f]")
 
+    _CONFUSABLES = str.maketrans(
+        {
+            "\u0430": "a",
+            "\u0435": "e",
+            "\u043e": "o",
+            "\u0440": "p",
+            "\u0441": "c",
+            "\u0443": "y",
+            "\u0445": "x",
+            "\u0456": "i",
+            "\u0458": "j",
+            "\u0261": "g",
+            "\u0410": "A",
+            "\u0412": "B",
+            "\u0415": "E",
+            "\u041a": "K",
+            "\u041c": "M",
+            "\u041d": "H",
+            "\u041e": "O",
+            "\u0420": "P",
+            "\u0421": "C",
+            "\u0422": "T",
+            "\u0425": "X",
+        }
+    )
+
     @property
     def detector_id(self) -> str:
         return self.DETECTOR_ID
@@ -90,9 +116,10 @@ class PromptInjectionDetector:
         return self.DETECTOR_VERSION
 
     def _normalize_text(self, text: str) -> str:
-        """Apply NFKC normalization, strip zero-width characters, and collapse spaces."""
+        """Apply NFKC normalization, strip zero-width characters, and map confusables."""
         nfkc = unicodedata.normalize("NFKC", text)
-        return self._ZERO_WIDTH_RE.sub("", nfkc)
+        no_zero = self._ZERO_WIDTH_RE.sub("", nfkc)
+        return no_zero.translate(self._CONFUSABLES)
 
     def detect(
         self,

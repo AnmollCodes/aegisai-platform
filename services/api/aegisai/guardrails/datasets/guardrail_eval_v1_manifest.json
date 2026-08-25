@@ -1,0 +1,24 @@
+{
+  "dataset_version": "v1.0.0",
+  "dataset_file": "guardrail_eval_v1.json",
+  "sha256": "b2cac8677313f3b6b1440cd74edf0ef0ecc32a23e5881566cb16cbcbae9fb30d",
+  "total_cases": 43,
+  "created_at": "2026-08-25T23:18:00Z",
+  "categories": {
+    "INPUT": 13,
+    "RETRIEVAL": 5,
+    "DLP": 11,
+    "TOOL": 5,
+    "OUTPUT": 6,
+    "CONTEXT": 3
+  },
+  "distribution": {
+    "adversarial_or_violation_cases": 26,
+    "benign_or_control_cases": 17
+  },
+  "data_integrity": {
+    "synthetic_only": true,
+    "real_secrets_present": false,
+    "real_customer_pii_present": false
+  }
+}

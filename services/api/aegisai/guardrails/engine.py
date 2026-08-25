@@ -137,7 +137,8 @@ class GuardrailPolicyEngine:
                 if rules:
                     dominant_rule = rules[0]
                     merged_metadata = dict(context.metadata)
-                    merged_metadata["rule_action"] = dominant_rule.action
+                    if "rule_action" not in merged_metadata or not merged_metadata["rule_action"]:
+                        merged_metadata["rule_action"] = dominant_rule.action
                     merged_metadata["rule_parameters"] = dominant_rule.parameters
                     guard_context = context.model_copy(update={"metadata": merged_metadata})
 

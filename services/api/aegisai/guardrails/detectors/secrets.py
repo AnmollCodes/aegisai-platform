@@ -28,7 +28,7 @@ class SecretDetector(DLPDetector):
 
     # Compiled deterministic regex patterns with explicit boundaries
     _OPENROUTER_KEY_RE = re.compile(r"\bsk-or-v1-[a-f0-9]{64}\b")
-    _OPENAI_KEY_RE = re.compile(r"\bsk-[a-zA-Z0-9]{48}\b")
+    _OPENAI_KEY_RE = re.compile(r"\bsk-[a-zA-Z0-9]{20,64}\b")
     _ANTHROPIC_KEY_RE = re.compile(r"\bsk-ant-[a-zA-Z0-9_\-]{80,120}\b")
     _PEM_PRIVATE_KEY_RE = re.compile(
         r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"  # noqa: E501
