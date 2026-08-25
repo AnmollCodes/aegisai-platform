@@ -1,0 +1,160 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aegisai-api"
+version = "0.1.0"
+description = "AegisAI Enterprise AI Platform — API Service"
+requires-python = ">=3.11"
+readme = "README.md"
+
+dependencies = [
+    # ─── Web framework ────────────────────────────────────────────────────
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "httpx>=0.27.0",           # Async HTTP client (used in tests + outbound calls)
+
+    # ─── Config ───────────────────────────────────────────────────────────
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+
+    # ─── Database ─────────────────────────────────────────────────────────
+    "sqlalchemy[asyncio]>=2.0.35",
+    "asyncpg>=0.29.0",         # Async PostgreSQL driver
+    "pgvector>=0.3.0",         # PostgreSQL vector extensions & types
+    "alembic>=1.13.0",
+
+    # ─── Cache ────────────────────────────────────────────────────────────
+    "redis[asyncio]>=5.0.0",
+
+    # ─── Logging & Config ──────────────────────────────────────────────────
+    "structlog>=24.0.0",
+    "pyyaml>=6.0",
+
+    # ─── Security ─────────────────────────────────────────────────────────
+    "passlib[bcrypt]>=1.7.4",
+    "python-jose[cryptography]>=3.3.0",
+    "python-multipart>=0.0.9",
+
+    # ─── Utilities ────────────────────────────────────────────────────────
+    "python-dotenv>=1.0.0",
+    "tenacity>=8.5.0",         # Retry logic for external calls
+]
+
+[project.optional-dependencies]
+dev = [
+    # Testing
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=5.0.0",
+    "anyio>=4.0.0",
+
+    # Linting / formatting / typing
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+    "types-passlib",
+    "types-python-jose",
+
+    # Test utilities
+    "factory-boy>=3.3.0",
+    "faker>=26.0.0",
+]
+prod = []  # Production extras (if any beyond core deps)
+
+[tool.hatch.build.targets.wheel]
+packages = ["aegisai"]
+
+# =============================================================================
+# Ruff (linting + formatting)
+# =============================================================================
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "TCH",  # flake8-type-checking
+    "S",    # flake8-bandit (security)
+    "ANN",  # flake8-annotations (type hints)
+    "RET",  # flake8-return
+    "N",    # pep8-naming
+]
+ignore = [
+    "S101",    # Use of assert (needed in tests)
+    "S104",    # Possible binding to all interfaces (needed for API)
+    "ANN401",  # typing.Any in kwargs/validators
+    "TC",      # flake8-type-checking (breaks FastAPI runtime parameter resolution)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN", "S"]  # Relax annotations and security in tests
+"tests/**" = ["ANN", "S"]
+
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+# =============================================================================
+# mypy
+# =============================================================================
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = false
+plugins = ["pydantic.mypy"]
+exclude = ["tests/", "alembic/"]
+
+[[tool.mypy.overrides]]
+module = ["structlog.*", "sentence_transformers.*"]
+ignore_missing_imports = true
+
+
+# =============================================================================
+# pytest
+# =============================================================================
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--strict-markers",
+    "--tb=short",
+    "-v",
+]
+markers = [
+    "unit: Pure unit tests (no external dependencies)",
+    "integration: Integration tests (requires live database/redis)",
+    "api: HTTP API tests",
+    "smoke: Real-model smoke tests (requires AEGIS_MODEL_SMOKE_TEST=1 and model cache)",
+    "live_llm: Real OpenRouter network integration tests (requires AEGIS_LIVE_LLM_TEST=1 and OPENROUTER_API_KEY)",
+    "e2e: Full end-to-end production path RAG integration tests",
+]
+
+
+# =============================================================================
+# Coverage
+# =============================================================================
+[tool.coverage.run]
+source = ["aegisai"]
+omit = ["tests/*", "alembic/*", "*/migrations/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 70

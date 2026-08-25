@@ -1,0 +1,133 @@
+# =============================================================================
+# AegisAI — .gitignore
+# =============================================================================
+
+# ─── SECRETS (NEVER COMMIT) ──────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ─── PYTHON ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+*.manifest
+*.spec
+pip-log.txt
+pip-delete-this-directory.txt
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+pytestdebug.log
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+Pipfile.lock
+
+# ─── NODE / NEXT.JS ──────────────────────────────────────────────────────────
+node_modules/
+.next/
+.nuxt/
+.output/
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+.vercel/
+.netlify/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.npm
+.npmrc
+.cache/
+temp/
+tmp/
+
+
+# ─── DOCKER ──────────────────────────────────────────────────────────────────
+.docker/
+
+# ─── DATABASE ────────────────────────────────────────────────────────────────
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
+redisdata/
+backups/
+
+# ─── LOGS ────────────────────────────────────────────────────────────────────
+logs/
+*.log
+*.log.*
+
+# ─── OS ──────────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ─── IDEs ────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/settings.json
+*.swp
+*.swo
+*~
+.project
+.classpath
+
+# ─── TESTING ARTIFACTS ───────────────────────────────────────────────────────
+test-results/
+playwright-report/
+.nyc_output/
+
+# ─── ALEMBIC ─────────────────────────────────────────────────────────────────
+# Keep migrations but ignore local dev overrides
+alembic.ini.local

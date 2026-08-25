@@ -1,0 +1,12 @@
+version: "config_v2_vector_only"
+description: "Dense vector only retrieval benchmark without sparse keyword search"
+top_k: 5
+retrieval_mode: "vector"
+vector_weight: 1.0
+fts_weight: 0.0
+rrf_k: 60
+enable_reranking: false
+chunk_size: 512
+chunk_overlap: 64
+embedding_model: "bge-small-en-v1.5"
+reranker_model: "passthrough"

@@ -1,0 +1,9 @@
+{
+  "name": "@aegisai/contracts",
+  "version": "0.1.0",
+  "description": "Shared TypeScript type contracts for the AegisAI platform",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": ["src"],
+  "private": true
+}

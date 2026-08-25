@@ -1,0 +1,49 @@
+{
+  "release": "v0.1.0-beta.1",
+  "status": "DEVELOPMENT_BETA_V1_VERIFIED",
+  "timestamp": "2026-08-25T14:30:00Z",
+  "environment": {
+    "python": "3.11.9",
+    "fastapi": "0.115.0+",
+    "postgresql": "16.2",
+    "pgvector": "0.7.0 (dimension 384)",
+    "redis": "7-alpine",
+    "node": "20+"
+  },
+  "models": {
+    "embedding_provider": "local",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_dimension": 384,
+    "reranker_provider": "cross_encoder",
+    "reranker_model": "BAAI/bge-reranker-v2-m3",
+    "reranker_fallback_allowed": false,
+    "primary_llm_provider": "openrouter",
+    "primary_llm_model": "nvidia/nemotron-3.5-lightning:free",
+    "prompt_version": "v1",
+    "retrieval_config": "config_v1"
+  },
+  "test_suite": {
+    "total_collected": 402,
+    "passed": 385,
+    "skipped": 17,
+    "failed": 0,
+    "skipped_breakdown": {
+      "ablation_benchmarks": 1,
+      "huggingface_hub_gated": 16
+    }
+  },
+  "live_path_verified": {
+    "real_jwt_authentication": true,
+    "multi_tenant_isolation": true,
+    "fastapi_request_pipeline": true,
+    "agent_execution_engine": true,
+    "in_loop_heartbeat_renewal": true,
+    "real_openrouter_generation": true,
+    "real_tool_search_knowledge": true,
+    "real_bge_embedding": true,
+    "real_pgvector_rrf_retrieval": true,
+    "real_cross_encoder_reranker": true,
+    "grounded_citation_verification": true,
+    "postgresql_acid_persistence": true
+  }
+}

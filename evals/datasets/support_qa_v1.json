@@ -1,0 +1,73 @@
+{
+  "dataset_version": "support_qa_v1",
+  "description": "Enterprise customer support and infrastructure Q&A benchmark dataset",
+  "documents": [
+    {
+      "id": "doc_sec_001",
+      "title": "AegisAI Enterprise Security Policy",
+      "source_type": "markdown",
+      "content": "# AegisAI Security Policy\n\n## Authentication and Session Management\nAll API requests must be authenticated using Bearer tokens signed with HMAC-SHA256 or RSA-2048. Sessions expire after 12 hours of inactivity. Multi-factor authentication (MFA) is mandatory for all administrator accounts.\n\n## Data Encryption Standards\nAll customer data at rest is encrypted using AES-256-GCM. All data in transit across public networks must use TLS 1.3. Internal service-to-service communication uses mTLS with automated certificate rotation every 90 days.\n\n## Incident Response SLA\nCritical security incidents (Severity 1) have an initial response SLA of 15 minutes and continuous 24/7 engagement until mitigation."
+    },
+    {
+      "id": "doc_rate_002",
+      "title": "API Rate Limits and Quotas",
+      "source_type": "markdown",
+      "content": "# API Rate Limits\n\n## Free Tier Limits\nFree tier accounts are limited to 20 requests per minute and 1,000 requests per day. Burst limits allow up to 5 concurrent requests.\n\n## Enterprise Tier Limits\nEnterprise tier accounts receive 1,200 requests per minute with no daily cap. Dedicated endpoints support up to 50 concurrent requests. Rate limit headers are returned on all HTTP responses: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`.\n\n## Exceeded Limit Behavior\nWhen rate limits are exceeded, the API responds with HTTP status code 429 Too Many Requests along with a `Retry-After` header indicating wait time in seconds."
+    },
+    {
+      "id": "doc_backup_003",
+      "title": "Database Backup and Disaster Recovery",
+      "source_type": "markdown",
+      "content": "# Backup and Disaster Recovery\n\n## Automated Backups\nPostgreSQL databases undergo continuous Write-Ahead Log (WAL) archiving to immutable S3 buckets with point-in-time recovery (PITR) up to 35 days. Full database snapshots are taken every 24 hours at 02:00 UTC.\n\n## Recovery Objectives\nThe Recovery Point Objective (RPO) is 5 minutes. The Recovery Time Objective (RTO) is 1 hour for regional database failover."
+    },
+    {
+      "id": "doc_refund_004",
+      "title": "Billing and Refund Policy v2",
+      "source_type": "markdown",
+      "content": "# Billing and Refund Policy\n\n## Refund Eligibility\nCustomers on annual enterprise contracts may request a pro-rated refund within 30 days of contract activation. Monthly subscription payments are non-refundable after the 7-day initial grace period.\n\n## Overage Billing\nModel inference token overages are billed at standard per-thousand token rates at the end of each calendar billing cycle."
+    },
+    {
+      "id": "doc_distractor_005",
+      "title": "Corporate Office Coffee Machine Guidelines",
+      "source_type": "text",
+      "content": "The 4th floor espresso machine should be cleaned every Friday at 16:00. Use only designated dark roast whole beans in the left hopper."
+    }
+  ],
+  "test_cases": [
+    {
+      "id": "case_001",
+      "query": "What encryption standard is used for data at rest and in transit?",
+      "expected_document_ids": ["doc_sec_001"],
+      "ground_truth_answer": "Customer data at rest is encrypted with AES-256-GCM, and data in transit uses TLS 1.3.",
+      "is_answerable": true
+    },
+    {
+      "id": "case_002",
+      "query": "What are the rate limits for free tier accounts?",
+      "expected_document_ids": ["doc_rate_002"],
+      "ground_truth_answer": "Free tier accounts are limited to 20 requests per minute, 1,000 requests per day, and up to 5 concurrent requests.",
+      "is_answerable": true
+    },
+    {
+      "id": "case_003",
+      "query": "What are the RPO and RTO for database recovery?",
+      "expected_document_ids": ["doc_backup_003"],
+      "ground_truth_answer": "The Recovery Point Objective (RPO) is 5 minutes, and the Recovery Time Objective (RTO) is 1 hour.",
+      "is_answerable": true
+    },
+    {
+      "id": "case_004",
+      "query": "How many days do annual enterprise customers have to request a refund?",
+      "expected_document_ids": ["doc_refund_004"],
+      "ground_truth_answer": "Annual enterprise customers may request a pro-rated refund within 30 days of contract activation.",
+      "is_answerable": true
+    },
+    {
+      "id": "case_005",
+      "query": "What is the corporate policy on quantum teleportation travel expenses?",
+      "expected_document_ids": [],
+      "ground_truth_answer": "Based on the available organizational documents, I cannot answer this question.",
+      "is_answerable": false
+    }
+  ]
+}

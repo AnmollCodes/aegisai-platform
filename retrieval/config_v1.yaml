@@ -1,0 +1,12 @@
+version: "config_v1"
+description: "Standard production hybrid retrieval (Dense Vector + Sparse FTS with RRF fusion and reranking)"
+top_k: 5
+retrieval_mode: "hybrid"
+vector_weight: 0.6
+fts_weight: 0.4
+rrf_k: 60
+enable_reranking: true
+chunk_size: 512
+chunk_overlap: 64
+embedding_model: "bge-small-en-v1.5"
+reranker_model: "bge-reranker-v2-m3"
