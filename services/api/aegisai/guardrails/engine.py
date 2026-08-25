@@ -131,7 +131,17 @@ class GuardrailPolicyEngine:
         guards = self._registry.get_guards_for_types(guard_types)
         for guard in guards:
             try:
-                record = await guard.evaluate(current_payload, context, subject_type)
+                # Find configured policy rules for this guard type
+                rules = self._policy.get_rules_for_guard(guard.guard_type)
+                guard_context = context
+                if rules:
+                    dominant_rule = rules[0]
+                    merged_metadata = dict(context.metadata)
+                    merged_metadata["rule_action"] = dominant_rule.action
+                    merged_metadata["rule_parameters"] = dominant_rule.parameters
+                    guard_context = context.model_copy(update={"metadata": merged_metadata})
+
+                record = await guard.evaluate(current_payload, guard_context, subject_type)
                 decisions.append(record)
 
                 if record.decision == GuardrailDecision.BLOCK and not block_reason:

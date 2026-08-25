@@ -289,6 +289,32 @@ class Settings(BaseSettings):
         le=1_048_576,
         description="Maximum incoming payload byte size evaluated by InputGuard before cutoff",
     )
+    guardrails_dlp_enabled: bool = Field(
+        default=True,
+        description="Toggle for DLP inspection (active when guardrails_enabled is True)",
+    )
+    guardrails_dlp_secret_enabled: bool = Field(
+        default=True,
+        description="Toggle for secret and API key detection within DLP",
+    )
+    guardrails_dlp_credential_enabled: bool = Field(
+        default=True,
+        description="Toggle for database and cloud credential detection within DLP",
+    )
+    guardrails_dlp_pii_enabled: bool = Field(
+        default=True,
+        description="Toggle for email, phone, credit card, and IP detection within DLP",
+    )
+    guardrails_dlp_max_scan_bytes: int = Field(
+        default=32_768,
+        ge=100,
+        le=1_048_576,
+        description="Maximum bytes scanned per payload by DLP detectors before cutoff",
+    )
+    guardrails_dlp_redaction_enabled: bool = Field(
+        default=True,
+        description="Enable transformation service to redact sensitive spans on SANITIZE",
+    )
 
     # ─── Derived helpers (not from env) ───────────────────────────────────────
     @property

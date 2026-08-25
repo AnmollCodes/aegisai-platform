@@ -1,7 +1,7 @@
 """
 AegisAI — Guardrails Subsystem Public API
 
-Exports core contracts, domain models, policy representations, and the policy engine.
+Exports core contracts, domain models, policy engine, and DLP components.
 """
 
 from __future__ import annotations
@@ -14,6 +14,16 @@ from aegisai.guardrails.decisions import (
     GuardrailEvaluationResult,
     TransformationResult,
 )
+from aegisai.guardrails.detectors.base import (
+    DLPDetector,
+    DLPFinding,
+    FindingCategory,
+    FindingType,
+    hash_sensitive_value,
+)
+from aegisai.guardrails.detectors.credentials import CredentialDetector
+from aegisai.guardrails.detectors.pii import PIIDetector, luhn_check
+from aegisai.guardrails.detectors.secrets import SecretDetector
 from aegisai.guardrails.engine import GuardrailPolicyEngine
 from aegisai.guardrails.enums import (
     ActionType,
@@ -33,16 +43,25 @@ from aegisai.guardrails.errors import (
     GuardrailPolicyViolationError,
     GuardrailTransformationError,
 )
+from aegisai.guardrails.guards.dlp import DLPGuard
 from aegisai.guardrails.policy import (
     GuardrailPolicy,
     RuleConfig,
     calculate_policy_checksum,
 )
 from aegisai.guardrails.registry import GuardrailRegistry
+from aegisai.guardrails.transformations.redact import DLPRedactionService
 
 __all__ = [
     "ActionType",
     "BoundaryDecisionResult",
+    "CredentialDetector",
+    "DLPDetector",
+    "DLPFinding",
+    "DLPGuard",
+    "DLPRedactionService",
+    "FindingCategory",
+    "FindingType",
     "Guardrail",
     "GuardrailBlockedError",
     "GuardrailConfigurationError",
@@ -60,11 +79,15 @@ __all__ = [
     "GuardrailSeverity",
     "GuardrailTransformationError",
     "GuardrailType",
+    "PIIDetector",
     "PolicyEngine",
     "RolloutMode",
     "RuleConfig",
+    "SecretDetector",
     "SubjectType",
     "TransformationResult",
     "TransformationType",
     "calculate_policy_checksum",
+    "hash_sensitive_value",
+    "luhn_check",
 ]
