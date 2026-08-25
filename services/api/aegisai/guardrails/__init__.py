@@ -1,7 +1,7 @@
 """
 AegisAI — Guardrails Subsystem Public API
 
-Exports core contracts, domain models, policy engine, and DLP components.
+Exports core contracts, domain models, policy engine, DLP, and Input/Retrieval guards.
 """
 
 from __future__ import annotations
@@ -22,6 +22,11 @@ from aegisai.guardrails.detectors.base import (
     hash_sensitive_value,
 )
 from aegisai.guardrails.detectors.credentials import CredentialDetector
+from aegisai.guardrails.detectors.injection import (
+    InjectionFinding,
+    InjectionFindingType,
+    PromptInjectionDetector,
+)
 from aegisai.guardrails.detectors.pii import PIIDetector, luhn_check
 from aegisai.guardrails.detectors.secrets import SecretDetector
 from aegisai.guardrails.engine import GuardrailPolicyEngine
@@ -44,6 +49,8 @@ from aegisai.guardrails.errors import (
     GuardrailTransformationError,
 )
 from aegisai.guardrails.guards.dlp import DLPGuard
+from aegisai.guardrails.guards.input import InputGuard
+from aegisai.guardrails.guards.retrieval import RetrievalGuard, RetrievalItem
 from aegisai.guardrails.policy import (
     GuardrailPolicy,
     RuleConfig,
@@ -79,8 +86,14 @@ __all__ = [
     "GuardrailSeverity",
     "GuardrailTransformationError",
     "GuardrailType",
+    "InjectionFinding",
+    "InjectionFindingType",
+    "InputGuard",
     "PIIDetector",
     "PolicyEngine",
+    "PromptInjectionDetector",
+    "RetrievalGuard",
+    "RetrievalItem",
     "RolloutMode",
     "RuleConfig",
     "SecretDetector",
