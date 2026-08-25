@@ -1,0 +1,104 @@
+{
+  "manifest_version": "1.0.0",
+  "phase": "6.7",
+  "name": "Live End-to-End Guardrail Verification Manifest",
+  "timestamp_utc": "2026-08-25T19:00:00Z",
+  "git_commit": "349b19494447a2a419079cec1f45c36fc3ba1169",
+  "environment": {
+    "python_version": "3.11.9",
+    "database": {
+      "engine": "PostgreSQL",
+      "extension": "pgvector",
+      "host": "localhost",
+      "port": 5432,
+      "test_database": "aegisai_test"
+    },
+    "rag_models": {
+      "embedding_provider": "local",
+      "embedding_model": "BAAI/bge-small-en-v1.5",
+      "embedding_dimension": 384,
+      "vector_store": "pgvector",
+      "reranker_provider": "cross_encoder",
+      "reranker_model": "BAAI/bge-reranker-base",
+      "allow_heuristic_fallback": false
+    },
+    "model_gateway": {
+      "provider": "openrouter",
+      "primary_model": "meta-llama/llama-3.1-8b-instruct:free"
+    }
+  },
+  "guardrail_pipeline": {
+    "engine": "aegisai.guardrails.engine.GuardrailPolicyEngine",
+    "rollout_mode": "enforce",
+    "guards": [
+      {
+        "name": "input_guard",
+        "class": "aegisai.guardrails.guards.input.InputGuard",
+        "type": "input",
+        "action": "block"
+      },
+      {
+        "name": "retrieval_guard",
+        "class": "aegisai.guardrails.guards.retrieval.RetrievalGuard",
+        "type": "retrieval",
+        "action": "flag"
+      },
+      {
+        "name": "dlp_guard",
+        "class": "aegisai.guardrails.guards.dlp.DLPGuard",
+        "type": "dlp",
+        "action": "block"
+      },
+      {
+        "name": "tool_guard",
+        "class": "aegisai.guardrails.guards.tool.ToolGuard",
+        "type": "tool",
+        "action": "block"
+      },
+      {
+        "name": "context_guard",
+        "class": "aegisai.guardrails.guards.context.ContextGuard",
+        "type": "context",
+        "action": "block"
+      },
+      {
+        "name": "output_guard",
+        "class": "aegisai.guardrails.guards.output.OutputGuard",
+        "type": "output",
+        "action": "block"
+      }
+    ]
+  },
+  "verification_suite": {
+    "suite_path": "services/api/tests/guardrails/test_guardrail_live_e2e.py",
+    "test_classes": [
+      "TestLivePreFlightAuditAndRuntimeAssertions",
+      "TestLiveJWTAuthentication",
+      "TestLiveInputGuardAndDLP",
+      "TestLiveRAGRetrievalGuardAndCrossTenantIsolation",
+      "TestLiveToolAndContextGuard",
+      "TestLiveOutputGuardAndCitationVerifier",
+      "TestLiveFullE2EAgentPathAndPersistence",
+      "TestLiveFailureInjectionAndRolloutDifferential",
+      "TestLiveConcurrencyAndPerformance"
+    ],
+    "results": {
+      "live_guardrail_tests_passed": 13,
+      "live_guardrail_tests_skipped": 1,
+      "live_guardrail_tests_failed": 0,
+      "full_suite_passed": 497,
+      "full_suite_skipped": 80,
+      "full_suite_failed": 0,
+      "ruff_clean": true,
+      "mypy_clean": true,
+      "type_checked_files": 106
+    }
+  },
+  "security_audit": {
+    "zero_silent_test_doubles_in_primary_path": true,
+    "cross_tenant_isolation_verified": true,
+    "raw_secret_leakage_in_db_audit": 0,
+    "header_spoofing_resistance_verified": true,
+    "fail_closed_on_detector_error": true
+  }
+}
