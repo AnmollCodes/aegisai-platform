@@ -268,6 +268,28 @@ class Settings(BaseSettings):
         ),
     )
 
+    # ─── Guardrails Configuration (Phase 6) ───────────────────────────────────
+    guardrails_enabled: bool = Field(
+        default=False,
+        description="Master toggle for the Guardrails policy subsystem (default: False)",
+    )
+    guardrails_rollout_mode: Literal["off", "shadow", "enforce"] = Field(
+        default="off",
+        description=(
+            "Rollout mode: 'off' (bypass), 'shadow' (audit only), 'enforce' (active blocking)"
+        ),
+    )
+    guardrails_policy_dir: str = Field(
+        default="guardrails/policies",
+        description="Filesystem directory containing versioned guardrail policy documents",
+    )
+    guardrails_max_payload_bytes: int = Field(
+        default=32_768,
+        ge=100,
+        le=1_048_576,
+        description="Maximum incoming payload byte size evaluated by InputGuard before cutoff",
+    )
+
     # ─── Derived helpers (not from env) ───────────────────────────────────────
     @property
     def is_production(self) -> bool:

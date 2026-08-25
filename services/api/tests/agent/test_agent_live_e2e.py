@@ -378,4 +378,3 @@ class TestLiveOpenRouterStagingValidation:
         # 7. Clean teardown
         await gateway.close()
         await close_db()
-

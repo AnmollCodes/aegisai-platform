@@ -876,4 +876,3 @@ class TestAgentLiveSmokeTest:
             assert "100" in res.final_answer
         finally:
             await gateway.close()
-
