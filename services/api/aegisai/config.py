@@ -362,6 +362,12 @@ class Settings(BaseSettings):
         le=365,
         description="Configured retention period in days for raw telemetry spans",
     )
+    llmops_max_query_window_days: int = Field(
+        default=90,
+        ge=1,
+        le=365,
+        description="Maximum allowed time window in days for interactive LLMOps analytical queries",
+    )
 
     # ─── Derived helpers (not from env) ───────────────────────────────────────
     @property

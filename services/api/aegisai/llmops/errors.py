@@ -1,8 +1,7 @@
 """
 AegisAI — LLMOps Exception Hierarchy
 
-Defines error types for the LLMOps telemetry and observability layer.
-Observability errors are structured to enable non-blocking fail-open handling.
+Defines typed error hierarchies for the LLMOps telemetry and registry subsystems.
 """
 
 from __future__ import annotations
@@ -12,6 +11,9 @@ class LLMOpsError(Exception):
     """Base exception for all LLMOps subsystem errors."""
 
     pass
+
+
+# ─── Telemetry Errors ──────────────────────────────────────────────────────────
 
 
 class TelemetryBufferFullError(LLMOpsError):
@@ -39,6 +41,69 @@ class InvalidTelemetryPayloadError(LLMOpsError):
 
 
 class TelemetryPrivacyViolationError(LLMOpsError):
-    """Raised when raw secret or forbidden payload is detected in telemetry."""
+    """Raised when unredacted raw credentials or secrets are detected in telemetry."""
+
+    pass
+
+
+# ─── Registry Governance Errors ───────────────────────────────────────────────
+
+
+class RegistryError(LLMOpsError):
+    """Base exception for LLMOps registry operations."""
+
+    pass
+
+
+class ArtifactNotFoundError(RegistryError):
+    """Raised when a requested artifact or version is not found in the registry."""
+
+    pass
+
+
+class DuplicateVersionError(RegistryError):
+    """Raised when attempting to create a version that already exists with conflicting content."""
+
+    pass
+
+
+class InvalidLifecycleTransitionError(RegistryError):
+    """Raised when attempting an illegal state transition (e.g. DRAFT -> ACTIVE or from RETIRED)."""
+
+    pass
+
+
+class ImmutableArtifactError(RegistryError):
+    """Raised when mutating content of an approved, active, deprecated, or retired version."""
+
+    pass
+
+
+class ChecksumMismatchError(RegistryError):
+    """Raised when artifact payload checksum does not match expected canonical digest."""
+
+    pass
+
+
+class InvalidArtifactConfigurationError(RegistryError):
+    """Raised when artifact parameters fail domain validation (e.g. invalid dimensions)."""
+
+    pass
+
+
+class TenantIsolationViolationError(RegistryError):
+    """Raised when a tenant attempts to access or mutate another tenant's registry artifacts."""
+
+    pass
+
+
+class ScopeViolationError(RegistryError):
+    """Raised when an artifact has invalid scope/tenant_id combinations."""
+
+    pass
+
+
+class ConcurrentActivationConflictError(RegistryError):
+    """Raised when a concurrent transaction conflicts during artifact activation."""
 
     pass

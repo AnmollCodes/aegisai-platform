@@ -163,20 +163,28 @@ class LLMOpsCollector:
         logger.info("llmops_collector_stopping", remaining_queue=self.buffer.queue_depth)
         self._running = False
         self.buffer.close()
+        self._flush_event.set()
 
-        # Trigger final drain and flush
+        half_timeout = max(0.5, timeout_seconds / 2.0)
+
+        # Allow background worker to finish its active in-flight batch write
+        if self._worker_task:
+            try:
+                await asyncio.wait_for(self._worker_task, timeout=half_timeout)
+            except (TimeoutError, asyncio.CancelledError):
+                self._worker_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._worker_task
+            self._worker_task = None
+
+        # Trigger final drain and flush for anything remaining in the queue
         try:
-            await asyncio.wait_for(self._flush_all_remaining(), timeout=timeout_seconds)
+            await asyncio.wait_for(self._flush_all_remaining(), timeout=half_timeout)
         except TimeoutError:
             logger.error(
                 "llmops_collector_shutdown_timeout_exceeded",
                 dropped_count=self.buffer.queue_depth,
             )
-
-        if self._worker_task and not self._worker_task.done():
-            self._worker_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._worker_task
 
         logger.info("llmops_collector_stopped")
 

@@ -948,3 +948,2074 @@ class LLMOpsEventModel(Base):
         return (
             f"<LLMOpsEvent id={self.event_id} type={self.event_type} class={self.classification}>"
         )
+
+
+# ─── LLMOps Registries ─────────────────────────────────────────────────────────
+
+
+class LLMOpsModelRegistryModel(Base):
+    """Model registry cataloging LLM configurations, versions, capabilities, and pricing."""
+
+    __tablename__ = "model_registry"
+    __table_args__ = (
+        sa.Index(
+            "uq_active_model_version",
+            "model_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE'"),
+        ),
+        {"schema": "llmops"},
+    )
+
+    model_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        primary_key=True,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(32),
+        primary_key=True,
+    )
+    provider_name: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    requested_model: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    actual_serving_model: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    display_name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    context_window: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=8192,
+    )
+    capabilities: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    pricing_prompt_per_1m: Mapped[float | None] = mapped_column(
+        sa.Numeric(10, 4),
+        nullable=True,
+    )
+    pricing_completion_per_1m: Mapped[float | None] = mapped_column(
+        sa.Numeric(10, 4),
+        nullable=True,
+    )
+    pricing_known: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    fallback_role: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="NONE",
+    )
+    fallback_model_id: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    availability_status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="AVAILABLE",
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    previous_active_version: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class LLMOpsPromptRegistryModel(Base):
+    """Prompt registry cataloging prompt templates, scopes, versions, and checksums."""
+
+    __tablename__ = "prompt_registry"
+    __table_args__ = (
+        sa.Index(
+            "uq_active_prompt_global",
+            "prompt_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NULL"),
+        ),
+        sa.Index(
+            "uq_active_prompt_tenant",
+            "prompt_id",
+            "tenant_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NOT NULL"),
+        ),
+        {"schema": "llmops"},
+    )
+
+    prompt_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(32),
+        primary_key=True,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    system_template: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    user_template: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    parameters: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    previous_active_version: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class LLMOpsRetrievalRegistryModel(Base):
+    """RAG configuration registry cataloging embedding models, chunking, and RRF settings."""
+
+    __tablename__ = "retrieval_registry"
+    __table_args__ = (
+        sa.Index(
+            "uq_active_retrieval_global",
+            "config_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NULL"),
+        ),
+        sa.Index(
+            "uq_active_retrieval_tenant",
+            "config_id",
+            "tenant_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NOT NULL"),
+        ),
+        {"schema": "llmops"},
+    )
+
+    config_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(32),
+        primary_key=True,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    embedding_model: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    embedding_dimension: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    vector_store: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        default="pgvector",
+    )
+    retrieval_mode: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        default="HYBRID",
+    )
+    chunk_size: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=512,
+    )
+    chunk_overlap: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=64,
+    )
+    top_k: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=5,
+    )
+    rrf_k: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=60,
+    )
+    rrf_weight_dense: Mapped[float] = mapped_column(
+        sa.Numeric(5, 4),
+        nullable=False,
+        default=0.5000,
+    )
+    rrf_weight_sparse: Mapped[float] = mapped_column(
+        sa.Numeric(5, 4),
+        nullable=False,
+        default=0.5000,
+    )
+    reranker_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    parameters: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    previous_active_version: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class LLMOpsGuardrailRegistryModel(Base):
+    """Guardrail policy registry cataloging security rules, rollout modes, and versions."""
+
+    __tablename__ = "guardrail_registry"
+    __table_args__ = (
+        sa.Index(
+            "uq_active_guardrail_global",
+            "policy_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NULL"),
+        ),
+        sa.Index(
+            "uq_active_guardrail_tenant",
+            "policy_id",
+            "tenant_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'ACTIVE' AND tenant_id IS NOT NULL"),
+        ),
+        {"schema": "llmops"},
+    )
+
+    policy_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(32),
+        primary_key=True,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    rollout_mode: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="ENFORCE",
+    )
+    policy_document: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    rule_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    previous_active_version: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+    activated_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class LLMOpsActivationAuditModel(Base):
+    """Immutable audit trail for all registry activation and promotion events."""
+
+    __tablename__ = "registry_activation_audits"
+    __table_args__ = {"schema": "llmops"}
+
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    artifact_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+        index=True,
+    )
+    previous_version: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    new_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
+    actor: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    reason: Mapped[str | None] = mapped_column(
+        sa.String(256),
+        nullable=True,
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        index=True,
+    )
+
+
+# ─── Phase 7.3: Experiment & Evaluation Models ───────────────────────────────
+
+
+class LLMOpsExperimentModel(Base):
+    """Experiment definition governing variants, datasets, and gate policies."""
+
+    __tablename__ = "experiments"
+    __table_args__ = {"schema": "llmops"}
+
+    experiment_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        primary_key=True,
+    )
+    name: Mapped[str] = mapped_column(
+        sa.String(256),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    owner: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    objective: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    dataset_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    gate_policy_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    gate_policy_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    created_by: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+
+
+class LLMOpsExperimentVariantModel(Base):
+    """Immutable experiment variant referencing the 7-part artifact identity tuple."""
+
+    __tablename__ = "experiment_variants"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "experiment_id",
+            "role",
+            name="uq_experiment_variant_role",
+        ),
+        {"schema": "llmops"},
+    )
+
+    variant_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        primary_key=True,
+    )
+    experiment_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.experiments.experiment_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    requested_model: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    actual_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    provider: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    prompt_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    rag_config_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    guardrail_policy_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    runtime_commit_sha: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    configuration_checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+
+class LLMOpsDatasetVersionModel(Base):
+    """Immutable evaluation dataset manifest."""
+
+    __tablename__ = "dataset_versions"
+    __table_args__ = {"schema": "llmops"}
+
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        primary_key=True,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    case_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    categories: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+    )
+    schema_definition: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+
+class LLMOpsEvaluationRunModel(Base):
+    """Execution run evaluating an experiment variant against an immutable dataset."""
+
+    __tablename__ = "evaluation_runs"
+    __table_args__ = {"schema": "llmops"}
+
+    evaluation_run_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        primary_key=True,
+    )
+    experiment_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.experiments.experiment_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    variant_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.experiment_variants.variant_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    dataset_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    gate_policy_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    gate_policy_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    gate_policy_checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    runtime_commit_sha: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    evaluation_mode: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DETERMINISTIC",
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="PENDING",
+    )
+    case_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    passed_cases: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    failed_cases: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    skipped_cases: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    reproducibility_manifest: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+    )
+
+
+class LLMOpsEvaluationCaseResultModel(Base):
+    """Per-case evaluation outcome and metric records (secret-safe, no raw prompts)."""
+
+    __tablename__ = "evaluation_case_results"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "evaluation_run_id",
+            "case_id",
+            name="uq_eval_run_case_id",
+        ),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    evaluation_run_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.evaluation_runs.evaluation_run_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    case_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    variant_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    latency_ms: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+    prompt_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    completion_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    total_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    estimated_cost: Mapped[float | None] = mapped_column(
+        sa.Numeric(10, 6),
+        nullable=True,
+    )
+    quality_scores: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    security_scores: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    error_code: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    error_message: Mapped[str | None] = mapped_column(
+        sa.Text,
+        nullable=True,
+    )
+    safe_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+
+class LLMOpsEvaluationMetricModel(Base):
+    """Typed evaluation metric aggregate across an evaluation run."""
+
+    __tablename__ = "evaluation_metrics"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "evaluation_run_id",
+            "metric_name",
+            name="uq_eval_run_metric_name",
+        ),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    evaluation_run_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.evaluation_runs.evaluation_run_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    dimension: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    metric_name: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    metric_value: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+    )
+    sample_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    unit: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    direction: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    is_valid_sample: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+
+class LLMOpsGateEvaluationModel(Base):
+    """Decision record produced by EvaluationGatePolicy evaluation."""
+
+    __tablename__ = "gate_evaluations"
+    __table_args__ = {"schema": "llmops"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    evaluation_run_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.evaluation_runs.evaluation_run_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    gate_policy_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    gate_policy_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    overall_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    quality_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    security_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    performance_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    economics_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    reliability_decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    decision_details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    evaluated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+
+# ─── LLMOps Analytics Rollups (Phase 7.4) ─────────────────────────────────────
+
+
+class LLMOpsRollupModel(Base):
+    """Persisted time-windowed analytics rollup metric item in the llmops schema."""
+
+    __tablename__ = "rollups"
+    __table_args__ = (
+        sa.Index(
+            "ix_rollups_family_window",
+            "granularity",
+            "rollup_family",
+            "window_start",
+        ),
+        sa.Index(
+            "ix_rollups_window_tenant",
+            "granularity",
+            "window_start",
+            "window_end",
+            "tenant_id",
+        ),
+        sa.Index(
+            "ix_rollups_provider_model",
+            "provider",
+            "requested_model",
+            "window_start",
+        ),
+        sa.Index(
+            "ix_rollups_tool_window",
+            "tool_name",
+            "window_start",
+        ),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    granularity: Mapped[str] = mapped_column(
+        sa.String(16),
+        nullable=False,
+        index=True,
+    )
+    window_start: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+    window_end: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    rollup_family: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        index=True,
+        default="SYSTEM",
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+        index=True,
+    )
+    requested_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+        index=True,
+    )
+    actual_model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    span_type: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+        index=True,
+    )
+    tool_name: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+        index=True,
+    )
+
+    # First-class Operational Counters
+    sample_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    success_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    failure_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    timeout_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    rate_limit_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    server_error_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    auth_failure_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    fallback_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+
+    # First-class Tokens & Economics
+    prompt_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    completion_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    total_tokens: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    known_cost_usd: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+    unknown_cost_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    estimated_cost_usd: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+    actual_reconciled_cost_usd: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+
+    # First-class Latency Statistics
+    latency_avg_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_min_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_max_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_p50_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_p90_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_p95_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    latency_p99_ms: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    is_percentile_sample_valid: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=False,
+    )
+
+    # Domain Specific Metrics
+    guardrail_block_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    auth_denied_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    retrieved_chunks_sum: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    groundedness_sum: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+    citation_validity_sum: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+        default=0.0,
+    )
+
+    # Secondary Extensible Metadata (optional)
+    metrics_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<LLMOpsRollup id={self.id} family={self.rollup_family} gran={self.granularity} "
+            f"start={self.window_start} count={self.sample_count}>"
+        )
+
+
+class LLMOpsAlertRuleModel(Base):
+    """LLMOps Alert Rule entity in PostgreSQL (Phase 7.6).
+
+    Defines threshold or baseline deviation criteria for operational alerting.
+    """
+
+    __tablename__ = "alert_rules"
+    __table_args__ = (
+        sa.Index("ix_alert_rules_tenant", "tenant_id", "enabled"),
+        sa.Index("ix_alert_rules_type", "alert_type", "enabled"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    alert_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    severity: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="WARNING",
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+        index=True,
+    )
+    model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+        index=True,
+    )
+    metric: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    condition: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    threshold: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    baseline_deviation_pct: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    cooldown_seconds: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=3600,
+    )
+    enabled: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsAlertRule id={self.id} name={self.name} type={self.alert_type}>"
+
+
+class LLMOpsAlertModel(Base):
+    """LLMOps Alert Instance entity in PostgreSQL (Phase 7.6).
+
+    Persists operational signals with deterministic deduplication keys and cooldown tracking.
+    """
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        sa.UniqueConstraint("dedup_key", name="uq_alerts_dedup_key"),
+        sa.Index("ix_alerts_status_tenant", "status", "tenant_id", "created_at"),
+        sa.Index("ix_alerts_rule_window", "rule_id", "window_id"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    rule_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.alert_rules.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    dedup_key: Mapped[str] = mapped_column(
+        sa.String(255),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    alert_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    severity: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+        index=True,
+    )
+    model: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+        index=True,
+    )
+    window_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        index=True,
+    )
+    current_value: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+    )
+    baseline_value: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    threshold: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    deviation: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="OPEN",
+        index=True,
+    )
+    first_seen: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    occurrence_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=1,
+    )
+    cooldown_until: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    acknowledged_by: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    resolved_by: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsAlert id={self.id} type={self.alert_type} status={self.status}>"
+
+
+class LLMOpsSLODefinitionModel(Base):
+    """LLMOps SLO Definition entity in PostgreSQL (Phase 7.6).
+
+    Configurable service-level objectives for latency, availability, error budgets.
+    """
+
+    __tablename__ = "slo_definitions"
+    __table_args__ = (
+        sa.Index("ix_slo_definitions_tenant", "tenant_id", "enabled"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    metric: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    target: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+    )
+    window: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="1h",
+    )
+    measurement_direction: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="HIGHER_IS_BETTER",
+    )
+    minimum_sample_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=30,
+    )
+    enabled: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsSLODefinition id={self.id} name={self.name} metric={self.metric}>"
+
+
+class LLMOpsSLOHistoryModel(Base):
+    """LLMOps SLO Evaluation Snapshot entity in PostgreSQL (Phase 7.6).
+
+    Historical error-budget accounting and compliance evaluations.
+    """
+
+    __tablename__ = "slo_evaluations"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "slo_id", "window_start", "window_end", name="uq_slo_evaluations_window"
+        ),
+        sa.Index("ix_slo_evaluations_status", "slo_id", "status"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    slo_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.slo_definitions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    window_start: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+    window_end: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+    )
+    observed_value: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    target_value: Mapped[float] = mapped_column(
+        sa.Float,
+        nullable=False,
+    )
+    sample_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="HEALTHY",
+    )
+    allowed_error: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    consumed_error_budget: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    remaining_error_budget: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    is_valid_sample: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=False,
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsSLOHistory slo={self.slo_id} status={self.status}>"
+
+
+# ─── Phase 7.7: LLMOps Promotion & Rollback Governance ────────────────────────
+
+
+class LLMOpsPromotionPolicyModel(Base):
+    """LLMOps Promotion Policy entity in PostgreSQL (Phase 7.7).
+
+    Defines governance constraints, approval requirements, and regression thresholds.
+    """
+
+    __tablename__ = "promotion_policies"
+    __table_args__ = (
+        sa.Index("ix_promotion_policies_tenant", "tenant_id", "enabled"),
+        sa.Index("ix_promotion_policies_type", "artifact_type", "enabled"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    approval_mode: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="SINGLE_APPROVER",
+    )
+    require_evaluation: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    require_gate_pass: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    disallow_insufficient_data: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    max_quality_regression_pct: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    require_two_person_separation: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=False,
+    )
+    enabled: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsPromotionPolicy id={self.id} name={self.name} mode={self.approval_mode}>"
+
+
+class LLMOpsPromotionRequestModel(Base):
+    """LLMOps Promotion Request entity in PostgreSQL (Phase 7.7).
+
+    Captures governed promotion requests, evidence fingerprints, and state progression.
+    """
+
+    __tablename__ = "promotion_requests"
+    __table_args__ = (
+        sa.UniqueConstraint("idempotency_key", name="uq_promotion_requests_idempotency"),
+        sa.Index("ix_promotion_requests_status", "status", "tenant_id", "requested_at"),
+        sa.Index("ix_promotion_requests_artifact", "artifact_type", "artifact_id"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.promotion_policies.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    artifact_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+        index=True,
+    )
+    candidate_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    evaluation_run_id: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        sa.ForeignKey("llmops.evaluation_runs.evaluation_run_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    requested_by: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    reason: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="REQUESTED",
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(
+        sa.String(255),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+    evidence_fingerprint: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    requested_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsPromotionRequest id={self.id} status={self.status}>"
+
+
+class LLMOpsPromotionApprovalModel(Base):
+    """LLMOps Promotion Approval Decision entity in PostgreSQL (Phase 7.7).
+
+    Stores individual reviewer decisions for single and dual-approval workflows.
+    """
+
+    __tablename__ = "promotion_approvals"
+    __table_args__ = (
+        sa.UniqueConstraint("promotion_id", "approver_id", name="uq_promotion_approvals_unique"),
+        sa.Index("ix_promotion_approvals_promotion", "promotion_id"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    promotion_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.promotion_requests.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    approver_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    decision: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    reason: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    approved_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsPromotionApproval promo={self.promotion_id} decision={self.decision}>"
+
+
+class LLMOpsRollbackRequestModel(Base):
+    """LLMOps Rollback Request entity in PostgreSQL (Phase 7.7).
+
+    Tracks restoration of known-good historical immutable artifact versions.
+    """
+
+    __tablename__ = "rollback_requests"
+    __table_args__ = (
+        sa.Index("ix_rollback_requests_artifact", "artifact_type", "artifact_id"),
+        sa.Index("ix_rollback_requests_tenant", "tenant_id", "created_at"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    artifact_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    current_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    target_version: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    reason: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    requested_by: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="REQUESTED",
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<LLMOpsRollbackRequest id={self.id} status={self.status}>"
+
+
+class LLMOpsPromotionAuditEventModel(Base):
+    """LLMOps Promotion and Rollback Audit Log entity in PostgreSQL (Phase 7.7).
+
+    Immutable append-only record of all governance lifecycle decisions.
+    """
+
+    __tablename__ = "promotion_audit_events"
+    __table_args__ = (
+        sa.Index("ix_promotion_audit_timestamp", "timestamp"),
+        sa.Index("ix_promotion_audit_artifact", "artifact_type", "artifact_id"),
+        sa.Index("ix_promotion_audit_promotion", "promotion_id"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    event_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    promotion_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.promotion_requests.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    rollback_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("llmops.rollback_requests.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    artifact_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    actor: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    scope: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="GLOBAL",
+    )
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    decision: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    reason: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    timestamp: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<LLMOpsPromotionAuditEvent id={self.id} event={self.event_type} actor={self.actor}>"
+        )

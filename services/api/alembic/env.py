@@ -100,6 +100,11 @@ def do_run_migrations(connection: Connection) -> None:
         compare_server_default=True,
     )
     with context.begin_transaction():
+        import sqlalchemy as sa
+
+        connection.execute(
+            sa.text("ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(128);")
+        )
         context.run_migrations()
 
 

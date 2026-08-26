@@ -287,12 +287,14 @@ def create_app() -> FastAPI:
     from fastapi import APIRouter
 
     from aegisai.routers.api_v1 import agents as agents_router
+    from aegisai.routers.api_v1 import llmops as llmops_router
     from aegisai.routers.api_v1 import rag as rag_router
 
     api_v1 = APIRouter(prefix="/api/v1")
     api_v1.include_router(health_router.router)
     api_v1.include_router(rag_router.router)
     api_v1.include_router(agents_router.router)
+    api_v1.include_router(llmops_router.router)
     app.include_router(api_v1)
 
     logger.info("aegisai_app_created", routes=len(app.routes))

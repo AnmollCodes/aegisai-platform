@@ -58,9 +58,7 @@ OPERATIONAL_IDENTIFIER_KEYS: tuple[str, ...] = (
 class TelemetryHasher:
     """Cryptographic hashing interface for secret-safe telemetry."""
 
-    def __init__(
-        self, platform_hmac_secret: bytes | None = None, salt_version: str = "v1"
-    ) -> None:
+    def __init__(self, platform_hmac_secret: bytes | None = None, salt_version: str = "v1") -> None:
         self._secret = platform_hmac_secret or b"aegisai-telemetry-default-synthetic-secret-key-32b"
         self._salt_version = salt_version
 
