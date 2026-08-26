@@ -91,6 +91,7 @@ class LLMOpsGovernanceRepository:
         else:
             stmt = stmt.where(LLMOpsPromotionPolicyModel.scope == "GLOBAL")
 
+        stmt = stmt.order_by(LLMOpsPromotionPolicyModel.created_at.desc())
         model = (await session.execute(stmt)).scalars().first()
         return self._to_policy_record(model) if model else None
 

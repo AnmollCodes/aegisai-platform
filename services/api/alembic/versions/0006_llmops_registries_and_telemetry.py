@@ -28,6 +28,9 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
+    # 0. Widen alembic_version column to support revision IDs longer than 32 chars
+    op.execute("ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(128);")
+
     # 1. Create llmops schema
     op.execute("CREATE SCHEMA IF NOT EXISTS llmops;")
 

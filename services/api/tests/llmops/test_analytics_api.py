@@ -86,14 +86,14 @@ class TestLLMOpsAnalyticsAPIIntegration:
                 Tenant(
                     id=uuid.UUID(t_a),
                     name="Tenant Alpha",
-                    slug=f"alpha-{uuid.uuid4().hex[:4]}",
+                    slug=f"alpha-{uuid.uuid4().hex}",
                 )
             )
             session.add(
                 Tenant(
                     id=uuid.UUID(t_b),
                     name="Tenant Beta",
-                    slug=f"beta-{uuid.uuid4().hex[:4]}",
+                    slug=f"beta-{uuid.uuid4().hex}",
                 )
             )
             await session.flush()

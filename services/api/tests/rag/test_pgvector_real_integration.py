@@ -701,6 +701,7 @@ class TestDatabaseResilienceAndPool:
     @pytest.mark.asyncio
     async def test_check_database_health_ok_when_alive(self) -> None:
         """Health check returns {'status': 'ok'} against live PostgreSQL."""
+        await close_db()
         init_db(DB_URL)
         health = await check_database_health()
         assert health["status"] == "ok"
@@ -710,6 +711,7 @@ class TestDatabaseResilienceAndPool:
     async def test_check_database_health_error_when_unreachable(self) -> None:
         """Health check returns error dict without raising or leaking credentials."""
         # Point to invalid port
+        await close_db()
         bad_url = "postgresql+asyncpg://aegisai:aegisai_dev@localhost:59999/aegisai"
         init_db(bad_url, pool_timeout=1)
         health = await check_database_health()

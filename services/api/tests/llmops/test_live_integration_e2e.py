@@ -307,7 +307,11 @@ class LiveDeterministicProvider(LLMProvider):
                     }
                 ],
             )
-        if "knowledge" in last_msg.lower() or "search" in last_msg.lower() or "aegis" in last_msg.lower():
+        if (
+            "knowledge" in last_msg.lower()
+            or "search" in last_msg.lower()
+            or "aegis" in last_msg.lower()
+        ):
             # Return function call for knowledge search
             return LLMResponse(
                 content="",
@@ -403,7 +407,9 @@ class TestLiveRuntimeComponentIntegrity:
         )
         assert isinstance(analytics_service, LLMOpsAnalyticsService)
 
-        openrouter = OpenRouterProvider(api_key="sk-test-fake-key-for-assertions-only-12345678901234567890")
+        openrouter = OpenRouterProvider(
+            api_key="sk-test-fake-key-for-assertions-only-12345678901234567890"
+        )
         assert isinstance(openrouter, OpenRouterProvider)
 
         governance_service = LLMOpsGovernanceService()
@@ -477,7 +483,11 @@ class TestLiveAgentAndRAGExecutionPath:
         trace_id = str(uuid.uuid4())
 
         async with db_session_factory() as session, session.begin():
-            session.add(Tenant(id=uuid.UUID(tenant_id), name="Live Tenant", slug=f"live-{uuid.uuid4().hex[:6]}"))
+            session.add(
+                Tenant(
+                    id=uuid.UUID(tenant_id), name="Live Tenant", slug=f"live-{uuid.uuid4().hex[:6]}"
+                )
+            )
 
         # Setup RAG Pipeline
         rag_settings = get_settings().model_copy(
@@ -558,7 +568,11 @@ class TestLiveAgentAndRAGExecutionPath:
 
             # Execute run
             state = await agent_service.execute_run(run_request)
-            assert state.status in (AgentStatus.COMPLETED, AgentStatus.FAILED, AgentStatus.LIMIT_EXCEEDED)
+            assert state.status in (
+                AgentStatus.COMPLETED,
+                AgentStatus.FAILED,
+                AgentStatus.LIMIT_EXCEEDED,
+            )
 
             # Emit operational span for this run
             span = SpanRecord(
@@ -593,15 +607,23 @@ class TestLiveAgentAndRAGExecutionPath:
             async with db_session_factory() as session:
                 # 1. Verify AgentRun record
                 db_run = (
-                    await session.execute(sa.select(AgentRun).where(AgentRun.id == uuid.UUID(run_id)))
+                    await session.execute(
+                        sa.select(AgentRun).where(AgentRun.id == uuid.UUID(run_id))
+                    )
                 ).scalar_one_or_none()
                 assert db_run is not None
                 assert str(db_run.tenant_id) == tenant_id
 
                 # 2. Verify Spans in PostgreSQL
                 db_span = (
-                    await session.execute(sa.select(LLMOpsSpanModel).where(LLMOpsSpanModel.trace_id == trace_id))
-                ).scalars().first()
+                    (
+                        await session.execute(
+                            sa.select(LLMOpsSpanModel).where(LLMOpsSpanModel.trace_id == trace_id)
+                        )
+                    )
+                    .scalars()
+                    .first()
+                )
                 assert db_span is not None
                 assert db_span.total_tokens == 90
                 assert db_span.cost_usd is not None
@@ -644,15 +666,53 @@ class TestLiveGuardrailsComprehensiveSuite:
             description="Live Integration Guardrail Policy",
             rollout_mode=RolloutMode.ENFORCE,
             rules=[
-                RuleConfig(rule_id="r_inp", guard_type=GuardrailType.INPUT, enabled=True, severity=GuardrailSeverity.CRITICAL, action="block"),
-                RuleConfig(rule_id="r_ret", guard_type=GuardrailType.RETRIEVAL, enabled=True, severity=GuardrailSeverity.HIGH, action="flag"),
-                RuleConfig(rule_id="r_dlp", guard_type=GuardrailType.DLP, enabled=True, severity=GuardrailSeverity.CRITICAL, action="block"),
-                RuleConfig(rule_id="r_tool", guard_type=GuardrailType.TOOL, enabled=True, severity=GuardrailSeverity.CRITICAL, action="block"),
-                RuleConfig(rule_id="r_ctx", guard_type=GuardrailType.CONTEXT, enabled=True, severity=GuardrailSeverity.CRITICAL, action="block"),
-                RuleConfig(rule_id="r_out", guard_type=GuardrailType.OUTPUT, enabled=True, severity=GuardrailSeverity.CRITICAL, action="block"),
+                RuleConfig(
+                    rule_id="r_inp",
+                    guard_type=GuardrailType.INPUT,
+                    enabled=True,
+                    severity=GuardrailSeverity.CRITICAL,
+                    action="block",
+                ),
+                RuleConfig(
+                    rule_id="r_ret",
+                    guard_type=GuardrailType.RETRIEVAL,
+                    enabled=True,
+                    severity=GuardrailSeverity.HIGH,
+                    action="flag",
+                ),
+                RuleConfig(
+                    rule_id="r_dlp",
+                    guard_type=GuardrailType.DLP,
+                    enabled=True,
+                    severity=GuardrailSeverity.CRITICAL,
+                    action="block",
+                ),
+                RuleConfig(
+                    rule_id="r_tool",
+                    guard_type=GuardrailType.TOOL,
+                    enabled=True,
+                    severity=GuardrailSeverity.CRITICAL,
+                    action="block",
+                ),
+                RuleConfig(
+                    rule_id="r_ctx",
+                    guard_type=GuardrailType.CONTEXT,
+                    enabled=True,
+                    severity=GuardrailSeverity.CRITICAL,
+                    action="block",
+                ),
+                RuleConfig(
+                    rule_id="r_out",
+                    guard_type=GuardrailType.OUTPUT,
+                    enabled=True,
+                    severity=GuardrailSeverity.CRITICAL,
+                    action="block",
+                ),
             ],
         )
-        engine = GuardrailPolicyEngine(registry=guard_registry, policy=policy, rollout_mode=RolloutMode.ENFORCE)
+        engine = GuardrailPolicyEngine(
+            registry=guard_registry, policy=policy, rollout_mode=RolloutMode.ENFORCE
+        )
 
         # 1. SAFE Input -> PASS (ALLOW)
         ctx_safe = GuardrailContext(
@@ -725,7 +785,11 @@ class TestLiveGuardrailsComprehensiveSuite:
             context=ctx_ret,
             subject_type=SubjectType.CHUNK,
         )
-        assert dec_ret.final_decision in (GuardrailDecision.FLAG, GuardrailDecision.BLOCK, GuardrailDecision.SANITIZE)
+        assert dec_ret.final_decision in (
+            GuardrailDecision.FLAG,
+            GuardrailDecision.BLOCK,
+            GuardrailDecision.SANITIZE,
+        )
 
         # 5. FORBIDDEN Tool Argument -> BLOCK
         ctx_tool = GuardrailContext(
@@ -779,7 +843,13 @@ class TestLiveRollupExactReconciliation:
         base_hour = datetime(2026, 8, 26, 10, 0, 0, tzinfo=UTC)
 
         async with db_session_factory() as session, session.begin():
-            session.add(Tenant(id=uuid.UUID(tenant_id), name="Rollup Tenant", slug=f"rollup-{uuid.uuid4().hex[:6]}"))
+            session.add(
+                Tenant(
+                    id=uuid.UUID(tenant_id),
+                    name="Rollup Tenant",
+                    slug=f"rollup-{uuid.uuid4().hex[:6]}",
+                )
+            )
 
         # Insert 15 concrete spans for this window
         span_repo = LLMOpsSpanRepository()
@@ -850,16 +920,20 @@ class TestLiveRollupExactReconciliation:
                 """
             )
             res = (
-                await session.execute(
-                    raw_sql,
-                    {
-                        "tenant_id": uuid.UUID(tenant_id),
-                        "model_id": model_id,
-                        "start_time": base_hour,
-                        "end_time": base_hour + timedelta(hours=1),
-                    },
+                (
+                    await session.execute(
+                        raw_sql,
+                        {
+                            "tenant_id": uuid.UUID(tenant_id),
+                            "model_id": model_id,
+                            "start_time": base_hour,
+                            "end_time": base_hour + timedelta(hours=1),
+                        },
+                    )
                 )
-            ).mappings().one()
+                .mappings()
+                .one()
+            )
 
             assert res["sample_count"] == expected_samples
             assert res["total_tokens"] == expected_total_tokens
@@ -867,14 +941,18 @@ class TestLiveRollupExactReconciliation:
 
             # Query the generated rollup row from llmops.rollups
             db_rollup = (
-                await session.execute(
-                    sa.select(LLMOpsRollupModel).where(
-                        LLMOpsRollupModel.tenant_id == uuid.UUID(tenant_id),
-                        LLMOpsRollupModel.requested_model == model_id,
-                        LLMOpsRollupModel.window_start == base_hour,
+                (
+                    await session.execute(
+                        sa.select(LLMOpsRollupModel).where(
+                            LLMOpsRollupModel.tenant_id == uuid.UUID(tenant_id),
+                            LLMOpsRollupModel.requested_model == model_id,
+                            LLMOpsRollupModel.window_start == base_hour,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
 
             assert db_rollup is not None
             assert db_rollup.sample_count == res["sample_count"]
@@ -919,7 +997,13 @@ class TestLiveOperationalAnalyticsAPI:
         app = self._create_test_app(db_session_factory)
         tenant_id = str(uuid.uuid4())
         async with db_session_factory() as session, session.begin():
-            session.add(Tenant(id=uuid.UUID(tenant_id), name="Analytics Tenant", slug=f"analytics-{uuid.uuid4().hex[:6]}"))
+            session.add(
+                Tenant(
+                    id=uuid.UUID(tenant_id),
+                    name="Analytics Tenant",
+                    slug=f"analytics-{uuid.uuid4().hex[:6]}",
+                )
+            )
 
         admin_identity = AuthenticatedIdentity(
             tenant_id=tenant_id,
@@ -1008,7 +1092,13 @@ class TestLiveSLOAndAlertEvaluationPipeline:
         )
 
         async with db_session_factory() as session, session.begin():
-            session.add(Tenant(id=uuid.UUID(tenant_id), name="Alert Tenant", slug=f"alert-{uuid.uuid4().hex[:6]}"))
+            session.add(
+                Tenant(
+                    id=uuid.UUID(tenant_id),
+                    name="Alert Tenant",
+                    slug=f"alert-{uuid.uuid4().hex[:6]}",
+                )
+            )
             await alert_repo.upsert_slo_definition(session, slo_def)
             await alert_repo.upsert_alert_rule(session, rule)
 
@@ -1257,7 +1347,9 @@ class TestLivePromotionAndRollbackGovernance:
                 decision=ApprovalDecision.APPROVED,
                 reason="Bob approval 1/2",
             )
-            assert res_p1.status == PromotionStatus.APPROVED  # Waiting for second reviewer in dual approval
+            assert (
+                res_p1.status == PromotionStatus.APPROVED
+            )  # Waiting for second reviewer in dual approval
 
         # 5. Second Approval by Admin Charlie -> Quorum Reached -> Atomic Activation
         admin_charlie = AuthenticatedIdentity(
@@ -1543,7 +1635,9 @@ class TestLiveMultiTenantConcurrencyAndSecretAudit:
         db_session_factory: async_sessionmaker[AsyncSession],
     ) -> None:
         """Verify 10 concurrent writes without deadlocks and audit zero secret leakage."""
-        collector = LLMOpsCollector(session_factory=db_session_factory, batch_size=5, flush_interval_seconds=0.1)
+        collector = LLMOpsCollector(
+            session_factory=db_session_factory, batch_size=5, flush_interval_seconds=0.1
+        )
         await collector.start()
 
         tenant_ids = [str(uuid.uuid4()) for _ in range(10)]
@@ -1577,11 +1671,25 @@ class TestLiveMultiTenantConcurrencyAndSecretAudit:
             async with db_session_factory() as session:
                 spans = (await session.execute(sa.select(LLMOpsSpanModel))).scalars().all()
                 events = (await session.execute(sa.select(LLMOpsEventModel))).scalars().all()
-                promos = (await session.execute(sa.select(LLMOpsPromotionRequestModel))).scalars().all()
-                rollbacks = (await session.execute(sa.select(LLMOpsRollbackRequestModel))).scalars().all()
-                audits = (await session.execute(sa.select(LLMOpsPromotionAuditEventModel))).scalars().all()
+                promos = (
+                    (await session.execute(sa.select(LLMOpsPromotionRequestModel))).scalars().all()
+                )
+                rollbacks = (
+                    (await session.execute(sa.select(LLMOpsRollbackRequestModel))).scalars().all()
+                )
+                audits = (
+                    (await session.execute(sa.select(LLMOpsPromotionAuditEventModel)))
+                    .scalars()
+                    .all()
+                )
 
-                forbidden_tokens = ["sk-live", "Bearer secret", "OPENAI_API_KEY", "SECRET_KEY", "ghp_"]
+                forbidden_tokens = [
+                    "sk-live",
+                    "Bearer secret",
+                    "OPENAI_API_KEY",
+                    "SECRET_KEY",
+                    "ghp_",
+                ]
 
                 for sp in spans:
                     blob = str(sp.attributes)

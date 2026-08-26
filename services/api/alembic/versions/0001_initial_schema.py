@@ -32,6 +32,10 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
+    # ─── extensions ───────────────────────────────────────────────────────────
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+    op.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto;")
+
     # ─── tenants ─────────────────────────────────────────────────────────────
     op.create_table(
         "tenants",

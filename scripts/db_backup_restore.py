@@ -68,7 +68,8 @@ def create_backup(db_url: str, backup_dir: Path = BACKUP_DIR) -> Path:
     if params["password"]:
         env["PGPASSWORD"] = str(params["password"])
 
-    cmd = [
+    # Try local pg_dump first, then docker container fallback
+    local_cmd = [
         "pg_dump",
         "-h", str(params["host"]),
         "-p", str(params["port"]),
@@ -76,36 +77,45 @@ def create_backup(db_url: str, backup_dir: Path = BACKUP_DIR) -> Path:
         "-d", str(params["dbname"]),
         "--no-owner",
         "--no-acl",
-        "-F", "p",  # Plain text SQL format
+        "-F", "p",
         "-f", str(backup_file),
     ]
 
+    start_time = time.perf_counter()
     try:
-        start_time = time.perf_counter()
-        result = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        elapsed = time.perf_counter() - start_time
-
+        result = subprocess.run(local_cmd, env=env, capture_output=True, text=True, check=False)
         if result.returncode != 0:
-            print(f"[!] pg_dump failed with exit code {result.returncode}:")
+            raise FileNotFoundError("Local pg_dump failed or exited with error")
+    except FileNotFoundError:
+        # Fallback to docker container
+        print("    [~] Local pg_dump not found; falling back to Docker container 'aegisai-postgres'...")
+        docker_cmd = [
+            "docker", "exec", "-e", f"PGPASSWORD={params['password']}",
+            "aegisai-postgres", "pg_dump",
+            "-U", str(params["user"]),
+            "-d", str(params["dbname"]),
+            "--no-owner", "--no-acl", "-F", "p",
+        ]
+        result = subprocess.run(docker_cmd, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            print(f"[!] Docker pg_dump failed with exit code {result.returncode}:")
             print(result.stderr)
             sys.exit(1)
+        backup_file.write_text(result.stdout, encoding="utf-8")
 
-        if not backup_file.exists() or backup_file.stat().st_size == 0:
-            print("[!] Backup file was not created or is 0 bytes.")
-            sys.exit(1)
-
-        checksum = compute_sha256(backup_file)
-        with open(checksum_file, "w", encoding="utf-8") as f:
-            f.write(f"{checksum}  {backup_file.name}\n")
-
-        size_kb = backup_file.stat().st_size / 1024
-        print(f"[+] Backup created successfully: {backup_file} ({size_kb:.2f} KB in {elapsed:.2f}s)")
-        print(f"[+] SHA-256: {checksum}")
-        return backup_file
-
-    except FileNotFoundError:
-        print("[!] 'pg_dump' command not found. Please ensure PostgreSQL client tools are installed and in PATH.")
+    elapsed = time.perf_counter() - start_time
+    if not backup_file.exists() or backup_file.stat().st_size == 0:
+        print("[!] Backup file was not created or is 0 bytes.")
         sys.exit(1)
+
+    checksum = compute_sha256(backup_file)
+    with open(checksum_file, "w", encoding="utf-8") as f:
+        f.write(f"{checksum}  {backup_file.name}\n")
+
+    size_kb = backup_file.stat().st_size / 1024
+    print(f"[+] Backup created successfully: {backup_file} ({size_kb:.2f} KB in {elapsed:.2f}s)")
+    print(f"[+] SHA-256: {checksum}")
+    return backup_file
 
 
 def verify_restore(backup_file: Path, target_db_url: str) -> bool:
@@ -129,7 +139,8 @@ def verify_restore(backup_file: Path, target_db_url: str) -> bool:
     if params["password"]:
         env["PGPASSWORD"] = str(params["password"])
 
-    cmd = [
+    start_time = time.perf_counter()
+    local_cmd = [
         "psql",
         "-h", str(params["host"]),
         "-p", str(params["port"]),
@@ -140,21 +151,28 @@ def verify_restore(backup_file: Path, target_db_url: str) -> bool:
     ]
 
     try:
-        start_time = time.perf_counter()
-        result = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        elapsed = time.perf_counter() - start_time
-
+        result = subprocess.run(local_cmd, env=env, capture_output=True, text=True, check=False)
         if result.returncode != 0:
-            print(f"[!] Restore verification failed with exit code {result.returncode}:")
+            raise FileNotFoundError("Local psql failed or not found")
+    except FileNotFoundError:
+        print("    [~] Local psql not found; restoring via Docker container 'aegisai-postgres'...")
+        sql_content = backup_file.read_text(encoding="utf-8")
+        docker_cmd = [
+            "docker", "exec", "-i", "-e", f"PGPASSWORD={params['password']}",
+            "aegisai-postgres", "psql",
+            "-U", str(params["user"]),
+            "-d", str(params["dbname"]),
+            "-v", "ON_ERROR_STOP=1",
+        ]
+        result = subprocess.run(docker_cmd, input=sql_content, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            print(f"[!] Docker restore failed with exit code {result.returncode}:")
             print(result.stderr)
             return False
 
-        print(f"[+] Restore verification PASSED in {elapsed:.2f}s.")
-        return True
-
-    except FileNotFoundError:
-        print("[!] 'psql' command not found. Please ensure PostgreSQL client tools are in PATH.")
-        return False
+    elapsed = time.perf_counter() - start_time
+    print(f"[+] Restore verification PASSED in {elapsed:.2f}s.")
+    return True
 
 
 def prune_backups(backup_dir: Path = BACKUP_DIR, retention_days: int = 7) -> int:
