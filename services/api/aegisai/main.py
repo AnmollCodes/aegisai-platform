@@ -39,6 +39,7 @@ from aegisai.middleware import RequestIDMiddleware, RequestLoggingMiddleware
 from aegisai.rag.factory import create_rag_pipeline
 from aegisai.rag.pipeline import RAGPipeline
 from aegisai.routers import health as health_router
+from aegisai.security_headers import SecurityHeadersMiddleware
 
 # Logger is module-level — it will be configured properly by configure_logging()
 # before it's used (logging setup happens in lifespan, before requests arrive)
@@ -233,10 +234,16 @@ def create_app() -> FastAPI:
         settings = get_settings()
         docs_url = None if settings.is_production else "/docs"
         redoc_url = None if settings.is_production else "/redoc"
+        # Gate OpenAPI schema in production: unauthenticated callers must not
+        # be able to enumerate the full API surface.
+        openapi_url = None if settings.is_production else "/openapi.json"
+        is_prod = settings.is_production
     except Exception:
         # Settings may not be loaded yet at import time; use safe defaults
         docs_url = "/docs"
         redoc_url = "/redoc"
+        openapi_url = "/openapi.json"
+        is_prod = False
 
     app = FastAPI(
         title="AegisAI API",
@@ -247,7 +254,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         docs_url=docs_url,
         redoc_url=redoc_url,
-        openapi_url="/openapi.json",
+        openapi_url=openapi_url,
         lifespan=lifespan,
     )
 
@@ -270,7 +277,10 @@ def create_app() -> FastAPI:
     )
 
     # ── Custom middleware ─────────────────────────────────────────────────────
-    # Applied outermost-last: RequestIDMiddleware runs first on ingress
+    # Applied outermost-last: RequestIDMiddleware runs first on ingress.
+    # SecurityHeadersMiddleware is added last so it wraps everything —
+    # headers are injected even on error responses from inner middleware.
+    app.add_middleware(SecurityHeadersMiddleware, is_production=is_prod)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
@@ -289,12 +299,14 @@ def create_app() -> FastAPI:
     from aegisai.routers.api_v1 import agents as agents_router
     from aegisai.routers.api_v1 import llmops as llmops_router
     from aegisai.routers.api_v1 import rag as rag_router
+    from aegisai.routers.api_v1 import training as training_router
 
     api_v1 = APIRouter(prefix="/api/v1")
     api_v1.include_router(health_router.router)
     api_v1.include_router(rag_router.router)
     api_v1.include_router(agents_router.router)
     api_v1.include_router(llmops_router.router)
+    api_v1.include_router(training_router.router)
     app.include_router(api_v1)
 
     logger.info("aegisai_app_created", routes=len(app.routes))

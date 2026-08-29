@@ -131,3 +131,16 @@ playwright-report/
 # ─── ALEMBIC ─────────────────────────────────────────────────────────────────
 # Keep migrations but ignore local dev overrides
 alembic.ini.local
+
+# Phase 8.7Q staging secrets
+staging/staging.env
+staging/.env
+
+# Phase 8.7Q GATE-13 soak evidence (local qualification artifacts — not source)
+# Evidence must be captured manually into the qualification report, not committed.
+staging/gate13/
+*.jsonl
+
+# Additional .env safety net
+.env.*
+!.env.example

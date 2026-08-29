@@ -1,0 +1,116 @@
+# =============================================================================
+# AegisAI — Production Docker Compose Override
+# =============================================================================
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# This file is an OVERRIDE — it applies on top of docker-compose.yml.
+# It tightens the development configuration for production deployment:
+#
+#   - Removes host-bound database/Redis ports (not exposed externally)
+#   - Removes the source volume mount from the API container (dev-only)
+#   - Enables Redis authentication (requirepass)
+#   - Enforces resource limits on all containers
+#   - Sets restart policy to always
+#   - Disables rate limiter bypass (set rate_limit_enabled=true)
+#
+# What this does NOT do (handled by upstream infrastructure):
+#   - TLS termination (use nginx or Cloudflare Tunnel in front of port 8000)
+#   - Horizontal scaling (use a container orchestrator such as K8s or Swarm)
+#   - PostgreSQL HA replication (use managed RDS/Cloud SQL or Patroni)
+#   - Log aggregation (use Loki, Datadog, or the cloud provider's log drain)
+# =============================================================================
+
+services:
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # PostgreSQL — production overrides
+  # ─────────────────────────────────────────────────────────────────────────────
+  postgres:
+    restart: always
+    # Remove external port binding — DB is only reachable within aegisai-net.
+    # In development, port 5432 is exposed for direct psql access.
+    # In production, no direct external access is allowed.
+    ports: []
+    environment:
+      # POSTGRES_PASSWORD must be overridden via an external secrets manager
+      # or a .env.prod file that is NOT committed to version control.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: "2g"
+        reservations:
+          cpus: "0.5"
+          memory: "512m"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Redis — production overrides
+  # ─────────────────────────────────────────────────────────────────────────────
+  redis:
+    restart: always
+    # Require password authentication on all Redis commands.
+    # The password is loaded from environment; never hardcoded here.
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --requirepass "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production}"
+    # Remove external port binding — Redis is only reachable within aegisai-net.
+    ports: []
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "512m"
+        reservations:
+          cpus: "0.1"
+          memory: "128m"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # API — production overrides
+  # ─────────────────────────────────────────────────────────────────────────────
+  api:
+    restart: always
+    # Remove the development source volume mount — the production container
+    # runs from the baked image, not a live-mounted source tree.
+    volumes: []
+    environment:
+      APP_ENV: "production"
+      # WEB_CONCURRENCY: number of uvicorn workers.
+      # Rule of thumb: 2 × CPU cores + 1.
+      WEB_CONCURRENCY: "${WEB_CONCURRENCY:-4}"
+      # Redis URL must include the password set above.
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      # Rate limiting is always on in production.
+      RATE_LIMIT_ENABLED: "true"
+      # Raw payload capture is always off in production (enforced by validator too).
+      LLMOPS_CAPTURE_RAW_PAYLOADS: "false"
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: "4g"
+        reservations:
+          cpus: "1.0"
+          memory: "1g"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Web (Next.js frontend) — production overrides
+  # ─────────────────────────────────────────────────────────────────────────────
+  web:
+    restart: always
+    environment:
+      NODE_ENV: "production"
+      NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:?PUBLIC_API_URL must be set in production}"
+      API_URL_INTERNAL: "http://api:8000"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: "1g"
+        reservations:
+          cpus: "0.25"
+          memory: "256m"

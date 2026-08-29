@@ -96,6 +96,31 @@ class Settings(BaseSettings):
             self.auth_allow_dev_headers = False
         return self
 
+    @model_validator(mode="after")
+    def validate_raw_payload_capture_in_production(self) -> Self:
+        """Hard-lock llmops_capture_raw_payloads to False in production.
+
+        This setting is documented as 'HARD-LOCKED to False in production'.
+        This validator enforces that invariant at runtime rather than relying
+        on documentation alone, consistent with the auth_allow_dev_headers guard.
+        Audit reference: SEC-01 (Phase 8.7R Final TrainingOps Audit).
+        """
+        if self.app_env == "production" and self.llmops_capture_raw_payloads:
+            self.llmops_capture_raw_payloads = False
+        return self
+
+    @model_validator(mode="after")
+    def validate_reranker_fallback_in_production(self) -> Self:
+        """Hard-lock rag_reranker_allow_heuristic_fallback to False in production.
+
+        Allowing silent fallback to heuristic scoring in production would degrade
+        RAG quality without any observable signal. This guard matches the pattern
+        established for auth_allow_dev_headers and llmops_capture_raw_payloads.
+        """
+        if self.app_env == "production" and self.rag_reranker_allow_heuristic_fallback:
+            self.rag_reranker_allow_heuristic_fallback = False
+        return self
+
     # ─── CORS ─────────────────────────────────────────────────────────────────
     allowed_origins: list[str] | str = Field(
         default=["http://localhost:3000"],
@@ -367,6 +392,32 @@ class Settings(BaseSettings):
         ge=1,
         le=365,
         description="Maximum allowed time window in days for interactive LLMOps analytical queries",
+    )
+
+    # ─── TrainingOps ──────────────────────────────────────────────────────────
+    training_max_dataset_upload_bytes: int = Field(
+        default=524288000,
+        ge=1024,
+        description="Maximum allowed dataset upload size in bytes (default 500MB)",
+    )
+
+    # ─── Rate Limiting ────────────────────────────────────────────────────────
+    rate_limit_enabled: bool = Field(
+        default=True,
+        description=(
+            "Enable tenant-aware Redis-backed API rate limiting. "
+            "Set False only in CI/test environments without Redis."
+        ),
+    )
+    rate_limit_requests_per_minute: int = Field(
+        default=120,
+        ge=1,
+        le=10_000,
+        description=(
+            "Base requests-per-minute ceiling per tenant. "
+            "Write endpoints receive 25% of this value; "
+            "read endpoints receive 200%."
+        ),
     )
 
     # ─── Derived helpers (not from env) ───────────────────────────────────────

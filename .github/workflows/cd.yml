@@ -1,0 +1,183 @@
+name: AegisAI CD — Staging Deployment
+
+# ──────────────────────────────────────────────────────────────────────────────
+# CD Pipeline: triggered when all CI checks pass on `main`.
+# Builds, pushes, and deploys to the staging environment.
+# Production promotion requires manual approval after staging validation.
+# ──────────────────────────────────────────────────────────────────────────────
+
+on:
+  # Only deploy from main, after CI passes
+  workflow_run:
+    workflows: ["AegisAI CI"]
+    branches: [main]
+    types: [completed]
+  # Also allow manual dispatch with optional target environment
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false   # Do NOT cancel a running deployment
+
+jobs:
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Guard: Only proceed if CI passed
+  # ────────────────────────────────────────────────────────────────────────────
+  check-ci:
+    name: Verify CI passed
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: CI status check
+        run: |
+          echo "CI workflow concluded: ${{ github.event.workflow_run.conclusion || 'manual dispatch' }}"
+          echo "Proceeding with CD for commit: ${{ github.sha }}"
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Build & Push: Build production Docker image and push to GHCR
+  # ────────────────────────────────────────────────────────────────────────────
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: check-ci
+    permissions:
+      contents: read
+      packages: write   # Required to push to GHCR
+
+    outputs:
+      image-tag: ${{ steps.meta.outputs.tags }}
+      image-digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/api
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./services/api
+          file: ./infrastructure/docker/api/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Record build provenance for supply-chain attestation
+          provenance: true
+          sbom: true
+
+      - name: Image digest
+        run: |
+          echo "Image pushed with digest: ${{ steps.build.outputs.digest }}"
+          echo "Tags: ${{ steps.meta.outputs.tags }}"
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Staging Deploy: Deploy to isolated staging environment
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: staging   # Uses GitHub Environment protection rules
+    # Skip if manually targeting production directly
+    if: >
+      github.event_name != 'workflow_dispatch' ||
+      github.event.inputs.environment == 'staging'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to staging
+        # In a real deployment, this step would:
+        #   1. SSH into the staging host, OR
+        #   2. Call a cloud provider API (ECS, Cloud Run, K8s), OR
+        #   3. Trigger a deployment webhook
+        # The exact mechanism depends on the infrastructure provider.
+        # The placeholder below documents what must happen.
+        run: |
+          echo "=== Staging Deployment Placeholder ==="
+          echo "Image: ghcr.io/${{ github.repository }}/api:sha-$(git rev-parse --short HEAD)"
+          echo "Target: staging environment"
+          echo "Steps that must be executed by deployment automation:"
+          echo "  1. Pull image: ghcr.io/${{ github.repository }}/api:sha-$(git rev-parse --short HEAD)"
+          echo "  2. Run Alembic migrations: alembic upgrade head"
+          echo "  3. Rolling restart of API containers"
+          echo "  4. Wait for health check: GET /health -> 200"
+          echo "  5. Run smoke test suite"
+          echo "Deployment details must be recorded in the audit log."
+        env:
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image-tag }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.image-digest }}
+
+      - name: Post-deploy smoke test
+        run: |
+          echo "=== Staging Smoke Test Placeholder ==="
+          echo "Smoke test must verify:"
+          echo "  GET /health -> 200"
+          echo "  GET /api/v1/health -> 200"
+          echo "  POST /api/v1/training/datasets -> 401 (auth required)"
+          echo "  Response headers include X-Content-Type-Options: nosniff"
+          echo "  Response headers include X-Frame-Options: DENY"
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Production Gate: Manual approval required before promoting to production
+  # ────────────────────────────────────────────────────────────────────────────
+  production-gate:
+    name: Production Approval Gate
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    environment: production   # GitHub Environment: requires manual reviewer approval
+    if: >
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.environment == 'production'
+
+    steps:
+      - name: Record promotion intent
+        run: |
+          echo "=== Production Promotion ==="
+          echo "Approved by: ${{ github.actor }}"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Image digest: ${{ needs.build-and-push.outputs.image-digest }}"
+          echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo ""
+          echo "PRODUCTION QUALIFICATION STATUS (must be verified before this runs):"
+          echo "  GATE-03 CUDA/QLoRA:  must be VALIDATED"
+          echo "  GATE-07 Strix DAST:  must be VALIDATED"
+          echo "  GATE-13 24h Soak:    must be VALIDATED"
+          echo ""
+          echo "This step is a placeholder. Real production deployment automation"
+          echo "must be implemented matching the target infrastructure."
