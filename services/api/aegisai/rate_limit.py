@@ -130,7 +130,10 @@ class RateLimiter:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={
                     "error": "rate_limiter_unavailable",
-                    "message": "Rate limiter backend is temporarily unavailable. Request rejected per fail-closed policy.",
+                    "message": (
+                        "Rate limiter backend is temporarily unavailable. "
+                        "Request rejected per fail-closed policy."
+                    ),
                 },
                 headers={"Retry-After": "5"},
             )
@@ -203,8 +206,10 @@ class RateLimiter:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={
                     "error": "rate_limiter_error",
-                    "message": "Rate limiter backend encountered an error. Request rejected per fail-closed policy.",
+                    "message": (
+                        "Rate limiter backend encountered an error. "
+                        "Request rejected per fail-closed policy."
+                    ),
                 },
                 headers={"Retry-After": "5"},
             ) from exc
-

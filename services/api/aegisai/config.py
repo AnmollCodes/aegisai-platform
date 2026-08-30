@@ -51,7 +51,7 @@ class Settings(BaseSettings):
         default="INFO",
         description="Log level",
     )
-    api_host: str = Field(default="0.0.0.0", description="API bind host")
+    api_host: str = Field(default="0.0.0.0", description="API bind host")  # nosec B104: Container ingress bind
     api_port: int = Field(default=8000, description="API bind port")
 
     # ─── Security & Authentication ────────────────────────────────────────────
