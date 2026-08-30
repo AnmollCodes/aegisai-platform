@@ -419,6 +419,14 @@ class Settings(BaseSettings):
             "read endpoints receive 200%."
         ),
     )
+    rate_limit_fail_open: bool = Field(
+        default=True,
+        description=(
+            "Degraded mode policy when Redis rate limiter is unavailable. "
+            "True = Fail-Open (prioritize availability; allow requests with warning); "
+            "False = Fail-Closed (raise HTTP 503 to strictly prevent unmetered abuse)."
+        ),
+    )
 
     # ─── Derived helpers (not from env) ───────────────────────────────────────
     @property

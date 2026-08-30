@@ -112,13 +112,28 @@ class RateLimiter:
 
         redis_client: Any = getattr(request.app.state, "redis", None)
         if redis_client is None:
-            # Redis not available — fail-open with warning
-            logger.warning(
-                "rate_limiter_redis_unavailable",
+            if settings.rate_limit_fail_open:
+                # Fail-open: preserve availability over quota enforcement
+                logger.warning(
+                    "rate_limiter_redis_unavailable_fail_open",
+                    tenant_id=tenant_id,
+                    group=self._group,
+                )
+                return
+            # Fail-closed: prioritize abuse prevention over availability
+            logger.error(
+                "rate_limiter_redis_unavailable_fail_closed",
                 tenant_id=tenant_id,
                 group=self._group,
             )
-            return
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "error": "rate_limiter_unavailable",
+                    "message": "Rate limiter backend is temporarily unavailable. Request rejected per fail-closed policy.",
+                },
+                headers={"Retry-After": "5"},
+            )
 
         limit = _get_limits(self._group, settings.rate_limit_requests_per_minute)
         window_seconds = 60
@@ -166,12 +181,30 @@ class RateLimiter:
                 )
 
         except HTTPException:
-            raise  # Re-raise 429 unchanged
+            raise  # Re-raise 429 or 503 unchanged
         except Exception as exc:
-            # Redis error — fail-open, log, continue
+            if settings.rate_limit_fail_open:
+                # Redis error — fail-open, log, continue
+                logger.error(
+                    "rate_limiter_error_fail_open",
+                    tenant_id=tenant_id,
+                    group=self._group,
+                    error=str(exc),
+                )
+                return
+            # Fail-closed — reject request
             logger.error(
-                "rate_limiter_error",
+                "rate_limiter_error_fail_closed",
                 tenant_id=tenant_id,
                 group=self._group,
                 error=str(exc),
             )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "error": "rate_limiter_error",
+                    "message": "Rate limiter backend encountered an error. Request rejected per fail-closed policy.",
+                },
+                headers={"Retry-After": "5"},
+            ) from exc
+

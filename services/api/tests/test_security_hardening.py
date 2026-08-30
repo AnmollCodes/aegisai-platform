@@ -240,3 +240,113 @@ class TestRateLimiterLimits:
         from aegisai.rate_limit import EndpointGroup, _get_limits
 
         assert _get_limits(EndpointGroup.WRITE, 1) >= 1
+
+
+class TestRateLimiterPolicy:
+    """Verifies fail-open vs fail-closed degraded mode policies."""
+
+    @pytest.mark.asyncio()
+    async def test_fail_open_when_redis_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """When fail-open=True (default), missing Redis logs warning and allows request."""
+        from unittest.mock import MagicMock
+        from aegisai.auth.dependencies import AuthenticatedIdentity
+        from aegisai.config import Settings
+        from aegisai.rate_limit import RateLimiter
+
+        mock_settings = Settings(
+            app_env="development",
+            secret_key="a" * 32,
+            database_url="postgresql+asyncpg://u:p@localhost:5432/db",
+            openrouter_api_key="sk-or-test",
+            rate_limit_enabled=True,
+            rate_limit_fail_open=True,
+        )
+        monkeypatch.setattr("aegisai.config.get_settings", lambda: mock_settings)
+
+        request = MagicMock()
+        request.app.state.redis = None
+        identity = AuthenticatedIdentity(
+            tenant_id="tenant-123",
+            user_id="user-1",
+            issuer="https://auth.aegis.ai",
+            subject="user-1",
+            roles=["user"],
+        )
+
+        limiter = RateLimiter()
+        # Should not raise exception
+        await limiter(request=request, identity=identity)
+
+    @pytest.mark.asyncio()
+    async def test_fail_closed_when_redis_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """When fail-open=False, missing Redis raises HTTP 503."""
+        from unittest.mock import MagicMock
+        from fastapi import HTTPException
+        from aegisai.auth.dependencies import AuthenticatedIdentity
+        from aegisai.config import Settings
+        from aegisai.rate_limit import RateLimiter
+
+        mock_settings = Settings(
+            app_env="development",
+            secret_key="a" * 32,
+            database_url="postgresql+asyncpg://u:p@localhost:5432/db",
+            openrouter_api_key="sk-or-test",
+            rate_limit_enabled=True,
+            rate_limit_fail_open=False,
+        )
+        monkeypatch.setattr("aegisai.config.get_settings", lambda: mock_settings)
+
+        request = MagicMock()
+        request.app.state.redis = None
+        identity = AuthenticatedIdentity(
+            tenant_id="tenant-123",
+            user_id="user-1",
+            issuer="https://auth.aegis.ai",
+            subject="user-1",
+            roles=["user"],
+        )
+
+        limiter = RateLimiter()
+        with pytest.raises(HTTPException) as exc_info:
+            await limiter(request=request, identity=identity)
+        assert exc_info.value.status_code == 503
+        assert exc_info.value.detail["error"] == "rate_limiter_unavailable"
+
+    @pytest.mark.asyncio()
+    async def test_fail_closed_on_redis_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """When fail-open=False, Redis exception raises HTTP 503."""
+        from unittest.mock import AsyncMock, MagicMock
+        from fastapi import HTTPException
+        from aegisai.auth.dependencies import AuthenticatedIdentity
+        from aegisai.config import Settings
+        from aegisai.rate_limit import RateLimiter
+
+        mock_settings = Settings(
+            app_env="development",
+            secret_key="a" * 32,
+            database_url="postgresql+asyncpg://u:p@localhost:5432/db",
+            openrouter_api_key="sk-or-test",
+            rate_limit_enabled=True,
+            rate_limit_fail_open=False,
+        )
+        monkeypatch.setattr("aegisai.config.get_settings", lambda: mock_settings)
+
+        mock_redis = AsyncMock()
+        mock_redis.incr.side_effect = ConnectionError("Redis connection lost")
+
+        request = MagicMock()
+        request.app.state.redis = mock_redis
+        identity = AuthenticatedIdentity(
+            tenant_id="tenant-123",
+            user_id="user-1",
+            issuer="https://auth.aegis.ai",
+            subject="user-1",
+            roles=["user"],
+        )
+
+        limiter = RateLimiter()
+        with pytest.raises(HTTPException) as exc_info:
+            await limiter(request=request, identity=identity)
+        assert exc_info.value.status_code == 503
+        assert exc_info.value.detail["error"] == "rate_limiter_error"
+
