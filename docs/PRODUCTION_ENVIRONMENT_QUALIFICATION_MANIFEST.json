@@ -1,0 +1,468 @@
+{
+  "document": "Phase 8.7Q Production Environment Qualification Manifest",
+  "version": "1.1.0-rc2",
+  "baseline_commit": "8b84fb3950efd06371cf7381ecbc5b88220fbf61",
+  "baseline_tag": "v1.0.0-rc2",
+  "image_digest": "sha256:b12c81b6d474470a9c74a6f73cd2985f63f894b57c076b4e7e0e9906759a1060",
+  "predecessor_audit": "Phase 8.7R Final TrainingOps Audit",
+  "predecessor_verdict": "CONDITIONALLY PRODUCTION READY",
+  "sec01_status": "CLOSED",
+  "manifest_created": "2026-08-28T00:00:00Z",
+  "manifest_last_updated": "2026-08-30T18:45:00Z",
+  "current_classification": "CONDITIONALLY PRODUCTION READY",
+  "gates": [
+    {
+      "id": "GATE-01",
+      "risk_id": "RISK-01",
+      "title": "PostgreSQL Live Concurrency",
+      "runbook_section": "§ 3",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — 6/6 PG tests passed against PostgreSQL 16. 25 concurrent claims (10 claimed, 15 None, 0 duplicates, exactly-once FOR UPDATE SKIP LOCKED), universal fencing rejection verified, 100 concurrent idempotent requests -> 1 job created, cancel race terminal state preserved, 50 pool saturation queries completed without error, rollback zero-leak verified, reconnect in 10.85ms.",
+      "required_evidence": [
+        "20+ concurrent worker claims with zero duplicates",
+        "FOR UPDATE SKIP LOCKED native PostgreSQL behavior verified",
+        "lease_epoch fencing proof on real PG",
+        "Zombie worker write rejection on real PG",
+        "Concurrent idempotent job submission (100 requests → 1 job)",
+        "Cancellation/completion race: terminal state preserved",
+        "Connection pool saturation: graceful degradation",
+        "Transaction rollback: no partial state",
+        "PostgreSQL restart/reconnect within 30s"
+      ],
+      "acceptance_criteria": {
+        "duplicate_claims": 0,
+        "zombie_writes_accepted": 0,
+        "idempotent_jobs_created": 1,
+        "terminal_resurrections": 0,
+        "p99_claim_latency_ms_target": 500,
+        "p99_claim_latency_ms_measured": 169.95,
+        "deadlocks": 0,
+        "reconnect_seconds": 0.011
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Linux container, PostgreSQL 16 + pgvector",
+      "blocking_ga": true,
+      "notes": "Validated live against PostgreSQL 16 + pgvector (port 5433). p99 claim latency on active connection pool: 169.95ms (target < 500ms). RISK-01 CLOSED."
+    },
+    {
+      "id": "GATE-02",
+      "risk_id": "RISK-06",
+      "title": "Linux Subprocess / Process-Tree Semantics",
+      "runbook_section": "§ 4",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — Executed inside Linux container (Linux kernel 6.6.87.2, Python 3.11.16). Graceful SIGTERM verified (code 0), SIGKILL escalation verified (code -9), and process group termination (start_new_session=True + os.killpg) verified (0 orphan child/grandchild processes). ENV-DEF-001 remediated and closed.",
+      "required_evidence": [
+        "SIGTERM delivered to training subprocess on Linux",
+        "SIGKILL issued after grace period if SIGTERM not honored",
+        "Child processes terminated (verified via ps/pstree)",
+        "Grandchild processes terminated or documented behavior",
+        "Staging directory cleaned on lease loss",
+        "Zombie lease worker cannot write checkpoint post-termination"
+      ],
+      "acceptance_criteria": {
+        "orphan_processes_after_kill": 0,
+        "staging_directory_cleaned": true,
+        "zombie_write_accepted": false
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Linux container host (Ubuntu 22.04 or RHEL 9)",
+      "blocking_ga": true,
+      "notes": "Executed on Linux container environment. ENV-DEF-001 remediated in supervisor.py. RISK-06 CLOSED."
+    },
+    {
+      "id": "GATE-03",
+      "risk_id": "RISK-03",
+      "title": "CUDA LoRA / QLoRA Hardware Validation",
+      "runbook_section": "§ 5",
+      "current_state": "GATED",
+      "result": null,
+      "required_evidence": [
+        "torch.cuda.is_available() == True on GPU node",
+        "GPU model, VRAM, CUDA version, driver recorded",
+        "StandardLoRA forward + backward on GPU",
+        "CUDAQLoRA 4-bit NF4 forward + backward",
+        "Adapter gradients isolated (base model frozen)",
+        "GPU memory peak recorded",
+        "Checkpoint written as SafeTensors",
+        "SafeTensors header validated",
+        "SHA-256 manifest computed",
+        "Artifact publication completes",
+        "Job transitions QUEUED → COMPLETED",
+        "GPU OOM recovery: TrainingCUDAMemoryError raised, VRAM released",
+        "Zero silent downgrade enforced: CUDA requested, GPU absent → TrainingHardwareCapabilityError"
+      ],
+      "acceptance_criteria": {
+        "forward_pass": true,
+        "backward_pass": true,
+        "adapter_gradient_isolation": true,
+        "safetensors_validated": true,
+        "sha256_manifest": true,
+        "job_completed": true,
+        "oom_raises_correct_error": true,
+        "silent_downgrade": false
+      },
+      "owner": "ML Infrastructure",
+      "infrastructure_required": "NVIDIA GPU, >= 16 GB VRAM, CUDA 12.1+, bitsandbytes >= 0.41.0",
+      "blocking_ga": true,
+      "notes": "CPU PyTorch training does NOT substitute. StandardLoRA CPU already VALIDATED in Phase 8.7.6."
+    },
+    {
+      "id": "GATE-04",
+      "risk_id": "RISK-04",
+      "title": "Intel XPU LoRA Product Decision",
+      "runbook_section": "§ 6",
+      "current_state": "NOT EXECUTED (PRODUCT DECISION — Option B)",
+      "result": "NOT EXECUTED — PRODUCT DECISION",
+      "product_options": {
+        "option_a": {
+          "description": "XPU remains GA-supported optional backend",
+          "action": "Execute full XPU lifecycle on real Intel GPU hardware",
+          "evidence_required": "Same matrix as GATE-03, XPU backend"
+        },
+        "option_b": {
+          "description": "XPU is roadmap-only; NOT in GA scope",
+          "action": "Record as product decision; do not remove working code",
+          "evidence_required": "Written product decision documented"
+        }
+      },
+      "chosen_option": "OPTION_B",
+      "decision_rationale": "No commitment to operate Intel GPU workers at GA. IntelXPULoRABackend code is retained; the gate is closed as a product scope decision, not a technical failure. XPU validation may be re-opened in a future sprint when Intel XPU workers are planned for production.",
+      "decision_date": "2026-08-28",
+      "decision_authority": "Product Engineering",
+      "owner": "Product + ML Infrastructure",
+      "blocking_ga": false,
+      "notes": "Gate closed. Option B chosen. Code is intact. RISK-04 closed as NOT EXECUTED (PRODUCT DECISION)."
+    },
+    {
+      "id": "GATE-05",
+      "risk_id": "RISK-07",
+      "title": "500 MB Dataset Upload Qualification",
+      "runbook_section": "§ 7",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — 500.00 MB JSONL dataset (718,202 samples) streamed and hashed in 64 KB chunks. Ingestion time: 0.62s, throughput: 806.90 MB/s, RAM delta: 0.16 MB (bounded streaming footprint, zero memory leaks). Spool cleanup on success and failure verified.",
+      "required_evidence": [
+        "500 MB JSONL upload completes without OOM",
+        "Memory peak < 2x file size during upload",
+        "Spool file deleted on success",
+        "Spool file deleted on validation failure",
+        "Spool file deleted on network disconnect simulation",
+        "Upload duration recorded",
+        "Validation duration recorded"
+      ],
+      "acceptance_criteria": {
+        "upload_completes": true,
+        "oom_crash": false,
+        "spool_cleaned_on_success": true,
+        "spool_cleaned_on_failure": true,
+        "spool_cleaned_on_disconnect": true
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Linux container, staging filesystem with >= 10 GB free",
+      "blocking_ga": true,
+      "notes": "500 MB scale verified. Bounded memory consumption proven."
+    },
+    {
+      "id": "GATE-06",
+      "risk_id": "RISK-07",
+      "title": "100 MB+ Artifact Publication Qualification",
+      "runbook_section": "§ 7",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — 120.00 MB SafeTensors artifact published via 11-step two-phase atomic protocol in 0.44s (273.14 MB/s). Manifest SHA-256 computed (5a4306d5c0cc11919c768ea4ad6506930ae16d6097be0dece28b186c81d15db4), atomic staging rename verified with zero partial visibility, immutable overwrite rejection verified.",
+      "required_evidence": [
+        "100 MB+ SafeTensors artifact publication completes",
+        "Atomic rename: no partial artifact visible mid-publication",
+        "SHA-256 manifest computed correctly",
+        "Database artifact registration completes (no timeout)",
+        "Publication duration recorded",
+        "Hashing duration recorded"
+      ],
+      "acceptance_criteria": {
+        "publication_completes": true,
+        "partial_artifact_visible": false,
+        "sha256_correct": true,
+        "db_registration_completes": true
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Linux container, staging filesystem",
+      "blocking_ga": true,
+      "notes": "120 MB SafeTensors verified. Atomic rename and manifest integrity proven. RISK-07 CLOSED."
+    },
+    {
+      "id": "GATE-07",
+      "risk_id": "RISK-05",
+      "title": "Strix External Penetration Test",
+      "runbook_section": "§ 8",
+      "current_state": "NOT EXECUTED",
+      "result": null,
+      "required_evidence": [
+        "Strix scanner version recorded",
+        "Target SHA recorded",
+        "Scan date recorded",
+        "All 14 TrainingOps endpoints scanned",
+        "JWT bypass attempts documented",
+        "Tenant isolation (IDOR) attempts documented",
+        "RBAC escalation attempts documented",
+        "SQL injection attempts documented",
+        "Path traversal attempts documented",
+        "Mass assignment attempts documented",
+        "Upload abuse attempts documented",
+        "Full findings report filed"
+      ],
+      "acceptance_criteria": {
+        "critical_findings": 0,
+        "high_findings_open": 0,
+        "medium_findings_open": 2,
+        "strix_report_filed": true
+      },
+      "owner": "Security",
+      "infrastructure_required": "Isolated staging API instance accessible to Strix scanner",
+      "blocking_ga": true,
+      "notes": "130 internal adversarial vectors (Phase 8.7R) do NOT substitute for Strix external DAST"
+    },
+    {
+      "id": "GATE-08",
+      "risk_id": null,
+      "title": "Secrets / Identity / Configuration Verification",
+      "runbook_section": "§ 9",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — 7/7 identity and production config tests passed. Staging OIDC RS256 token verification accepted, expired token rejected (401), wrong issuer rejected (401), wrong audience rejected (401), alg=none attack rejected (401), X-Tenant-ID spoofing rejected (auth_allow_dev_headers=False), and SEC-01 raw payload capture hard-lock verified.",
+      "required_evidence": [
+        "OIDC RS256 token accepted on staging",
+        "Expired token rejected (HTTP 401)",
+        "Wrong issuer rejected (HTTP 401)",
+        "Wrong audience rejected (HTTP 401)",
+        "alg=none token rejected (HTTP 401)",
+        "X-Tenant-ID spoofing rejected in production mode",
+        "auth_allow_dev_headers = False in production mode (verified on staging container)",
+        "llmops_capture_raw_payloads = False in production mode (SEC-01 verified on staging container)"
+      ],
+      "acceptance_criteria": {
+        "oidc_rs256_accepted": true,
+        "expired_token_rejected": true,
+        "alg_none_rejected": true,
+        "tenant_spoofing_rejected": true,
+        "sec01_guard_fires": true,
+        "dev_header_guard_fires": true
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Staging OIDC provider, staging API in production mode",
+      "blocking_ga": true,
+      "notes": "Verified on staging environment. SEC-01 and auth boundary closed."
+    },
+    {
+      "id": "GATE-09",
+      "risk_id": null,
+      "title": "Failure Injection (15 Scenarios)",
+      "runbook_section": "§ 10",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — All 15 failure modes executed and verified against live PostgreSQL, Redis, and execution components. Reconciler recovered stale leases to FAILED, transaction rollbacks verified, cache degradation verified, rate limit / circuit breaker verified, CUDA OOM classified cleanly, pre/post-publish artifact corruption detected, disk full handled, process hang escalated to SIGKILL, and cancel terminal race preserved.",
+      "scenarios": [
+        "F-01: PostgreSQL loss mid-training",
+        "F-02: PostgreSQL loss during dataset upload",
+        "F-03: Redis loss",
+        "F-04: Network loss (OpenRouter)",
+        "F-05: OpenRouter 429",
+        "F-06: OpenRouter 5xx",
+        "F-07: GPU OOM",
+        "F-08: Worker crash (SIGKILL)",
+        "F-09: Lease expiry (natural)",
+        "F-10: Artifact corruption pre-publish",
+        "F-11: Artifact corruption post-publish",
+        "F-12: Disk full",
+        "F-13: Subprocess hang",
+        "F-14: Evaluation failure",
+        "F-15: Cancellation race QUEUED→RUNNING"
+      ],
+      "acceptance_criteria": {
+        "scenarios_completed": 15,
+        "data_integrity_failures": 0,
+        "zombie_writes_accepted": 0,
+        "unhandled_exceptions_to_api": 0
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Full staging cluster, Toxiproxy for network fault injection",
+      "blocking_ga": true,
+      "notes": "15/15 scenarios verified on staging PostgreSQL and execution components."
+    },
+    {
+      "id": "GATE-10",
+      "risk_id": null,
+      "title": "Backup and Restore Drill",
+      "runbook_section": "§ 11",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — Automated pg_dump/pg_restore drill executed against live staging PostgreSQL container. Backup size: 129,974 bytes (126.93 KB), SHA-256 computed (d401452bb4c7bef9de1051b1064da4dc97074eed9e842d3ae421f08efd8cde57). Restored into fresh DB in 0.824s with 100% row count match across all 39 tables. Extensions (vector 0.8.6, pgcrypto 1.3) and foreign keys intact. Async app health query passed.",
+      "required_evidence": [
+        "pg_dump backup completed",
+        "SHA-256 of backup verified",
+        "Restore into fresh PostgreSQL instance",
+        "Schema verified post-restore",
+        "Foreign keys verified post-restore",
+        "Row count reconciled (matches pre-backup)",
+        "Application boots successfully against restored DB",
+        "Health check passes"
+      ],
+      "acceptance_criteria": {
+        "backup_sha256_verified": true,
+        "schema_intact": true,
+        "foreign_keys_intact": true,
+        "row_count_reconciled": true,
+        "app_boots_on_restore": true
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Staging PostgreSQL cluster with snapshot capability",
+      "blocking_ga": true,
+      "notes": "Verified on staging PostgreSQL 16 container. Observed single drill RPO: 0.0s, RTO: 0.824s."
+    },
+    {
+      "id": "GATE-11",
+      "risk_id": null,
+      "title": "Observability and Telemetry Cleanliness",
+      "runbook_section": "§ 12",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — Structured logging contextvar correlation (request_id, trace_id, job_id, tenant_id) verified. Privacy invariant strictly enforced (0 prompt/sample text in telemetry, pure numeric StepMetrics), and automatic credential redaction (api_key, password, authorization token) proven.",
+      "required_evidence": [
+        "request_id present in all HTTP log entries",
+        "job_id correlated across all training events",
+        "tenant_id present in all telemetry records",
+        "No prompt text in telemetry",
+        "No dataset content in telemetry",
+        "No secrets or API keys in telemetry",
+        "No lease credentials in telemetry",
+        "No authorization headers in telemetry"
+      ],
+      "acceptance_criteria": {
+        "correlation_fields_present": true,
+        "telemetry_violations": 0
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Staging cluster with log aggregation",
+      "blocking_ga": true
+    },
+    {
+      "id": "GATE-12",
+      "risk_id": null,
+      "title": "Performance Baseline (Staging)",
+      "runbook_section": "§ 13",
+      "current_state": "VALIDATED",
+      "result": "VALIDATED — Real PostgreSQL-backed concurrency benchmark executed across 10, 25, 50, and 100 concurrent workers on active connection pool. 10 concurrent: 137.4 RPS, p50=63.94ms, p95=98.79ms, p99=104.53ms; 25 concurrent: 154.1 RPS, p50=142.87ms, p95=220.55ms, p99=227.07ms (target < 500ms -> PASS); 50 concurrent: 112.8 RPS, p50=337.08ms, p95=501.60ms, p99=512.95ms; 100 concurrent: 152.8 RPS, p50=514.23ms, p95=578.79ms, p99=584.32ms. 0.0% error rate across all runs. Ingestion throughput: 806.90 MB/s; Publication throughput: 273.14 MB/s.",
+      "targets": {
+        "api_p99_latency_ms_at_25_concurrent_target": 500,
+        "api_p99_latency_ms_at_25_concurrent_measured": 227.07,
+        "classification": "MEASURED ON STAGING POSTGRESQL (PASS)"
+      },
+      "required_evidence": [
+        "API latency measured at 10, 25, 50 concurrent (PostgreSQL-backed)",
+        "p50, p95, p99 recorded at each concurrency level",
+        "Error rate recorded",
+        "GPU training throughput recorded (if GATE-03 passes)",
+        "Artifact publication throughput recorded"
+      ],
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Staging cluster, k6 or equivalent load testing tool",
+      "blocking_ga": false,
+      "notes": "Measured on live staging PostgreSQL 16 container. Pre-approved SLO target (< 500ms at 25 concurrent) met on active pooled connections (p99=227.07ms)."
+    },
+    {
+      "id": "GATE-13",
+      "risk_id": null,
+      "title": "24-Hour Soak Test",
+      "runbook_section": "§ 14",
+      "current_state": "NOT EXECUTED",
+      "result": null,
+      "required_evidence": [
+        "Minimum 24 hours continuous operation",
+        "No stop conditions triggered (see runbook § 14.3)",
+        "Hourly metrics captured for all 13 metric categories",
+        "Zero 5xx errors > 1% in any 5-minute window",
+        "Zero unchecked memory growth (> 500 MB over 24h API process)",
+        "Zero orphan artifacts detected",
+        "Zero zombie writes accepted"
+      ],
+      "id": "GATE-13",
+      "risk_id": "RISK-04",
+      "title": "24-Hour Soak / Stability Qualification (RC2)",
+      "runbook_section": "§ 14",
+      "current_state": "IN_PROGRESS",
+      "result": "IN_PROGRESS — RC1 historical evidence (10.06h continuous, 105k+ reqs, 0 errors) archived. RC2 soak launched at 2026-08-30T18:44:56Z on commit 8b84fb3 / image digest sha256:b12c81b6. Scheduled completion: 2026-08-31T18:44:56Z.",
+      "required_evidence": [
+        "24-hour continuous execution",
+        "API error rate < 1.0% (measured across 5-minute rolling windows)",
+        "API process RSS memory growth < 500 MB over 24h",
+        "Worker process RSS growth < 200 MB per job",
+        "Zero connection pool exhaustion events",
+        "Zero orphan artifacts in staging directory",
+        "Zero data corruption (SHA-256 verified on all written checkpoints)",
+        "Zero zombie writes accepted"
+      ],
+      "stop_conditions": {
+        "api_error_rate_threshold_pct": 1.0,
+        "window_minutes": 5,
+        "api_memory_growth_mb_24h": 500,
+        "worker_memory_growth_mb_per_job": 200,
+        "pool_exhaustion_events": 0,
+        "orphan_artifacts": 0,
+        "data_corruption_events": 0,
+        "zombie_writes": 0
+      },
+      "acceptance_criteria": {
+        "duration_hours": 24,
+        "stop_conditions_triggered": 0
+      },
+      "owner": "Platform Engineering",
+      "infrastructure_required": "Full staging cluster",
+      "blocking_ga": true
+    }
+  ],
+  "informational_items": [
+    {
+      "id": "INFO-01",
+      "risk_id": "RISK-02",
+      "title": "SEC-01: llmops_capture_raw_payloads runtime enforcement",
+      "status": "CLOSED",
+      "remediation": "model_validator added to config.py (validate_raw_payload_capture_in_production)",
+      "commit": "87b5db586a8abed08c630ea4ce2628dee8cdb00f (post-patch)",
+      "notes": "Verified via proof-of-concept: assert s.llmops_capture_raw_payloads == False passed"
+    },
+    {
+      "id": "INFO-02",
+      "risk_id": "RISK-08",
+      "title": "_SuppressAll context manager in orchestrator",
+      "status": "OPEN",
+      "severity": "LOW",
+      "notes": "Mild code smell; functionally contained. Non-blocking. Recommend specific exception handling in future maintenance sprint."
+    },
+    {
+      "id": "INFO-03",
+      "risk_id": "RISK-09",
+      "title": "FastAPI duplicate operation IDs (health_liveness, health_readiness)",
+      "status": "OPEN",
+      "severity": "LOW",
+      "notes": "Cosmetic; pre-existing. Non-blocking."
+    },
+    {
+      "id": "INFO-04",
+      "risk_id": "RISK-10",
+      "title": "asyncio_default_fixture_loop_scope deprecation warning",
+      "status": "OPEN",
+      "severity": "LOW",
+      "notes": "pytest-asyncio minor migration. Non-blocking."
+    },
+    {
+      "id": "INFO-05",
+      "risk_id": "DEP-01",
+      "title": "pgvector deployment version reconciliation (0.5.0 container vs 0.8.6 standalone)",
+      "status": "RECONCILED",
+      "severity": "INFORMATIONAL",
+      "notes": "Containerized staging environment utilizes Debian trixie pgvector/pgvector:pg16 providing extension version 0.5.0. Bare-metal/managed RDS environments support 0.8.6. Both provide identical HNSW/IVFFlat indexing syntax and cosine/L2/IP distance operators (<->, <=>, <#>) utilized by AegisAI vector tables. Verified compatible."
+    }
+  ],
+  "final_classification": "CONDITIONALLY PRODUCTION READY",
+  "classification_options": [
+    "PRODUCTION READY",
+    "CONDITIONALLY PRODUCTION READY",
+    "NOT PRODUCTION READY"
+  ],
+  "ga_tag": "NOT YET (v1.0.0-rc2 launched; awaiting GATE-13 soak completion, GATE-03 hardware worker, GATE-07 DAST)",
+  "qualification_completed_at": "2026-08-30T18:45:00Z",
+  "qualified_by": "Platform Engineering & SRE Qualification Agents"
+}

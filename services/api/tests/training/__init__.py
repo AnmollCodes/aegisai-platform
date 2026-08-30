@@ -1,0 +1,3 @@
+"""
+AegisAI — TrainingOps Test Package
+"""

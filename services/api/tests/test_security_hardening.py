@@ -19,10 +19,10 @@ from fastapi.testclient import TestClient
 
 from aegisai.security_headers import SecurityHeadersMiddleware
 
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Fixtures
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _make_app(*, is_production: bool) -> FastAPI:
     """Create a minimal FastAPI app with SecurityHeadersMiddleware applied."""
@@ -52,6 +52,7 @@ def prod_client() -> TestClient:
 # ─────────────────────────────────────────────────────────────────────────────
 # Security header tests
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestSecurityHeadersMiddleware:
     """Verifies all mandatory security headers are injected correctly."""
@@ -121,6 +122,7 @@ class TestSecurityHeadersMiddleware:
 # ─────────────────────────────────────────────────────────────────────────────
 # Config hardening tests
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TestConfigProductionHardening:
     """Verifies production-mode config validators enforce security invariants."""
@@ -211,6 +213,7 @@ class TestConfigProductionHardening:
 # Rate limiter unit tests
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class TestRateLimiterLimits:
     """Verifies the per-group rate limit multiplier logic."""
 
@@ -249,6 +252,7 @@ class TestRateLimiterPolicy:
     async def test_fail_open_when_redis_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When fail-open=True (default), missing Redis logs warning and allows request."""
         from unittest.mock import MagicMock
+
         from aegisai.auth.dependencies import AuthenticatedIdentity
         from aegisai.config import Settings
         from aegisai.rate_limit import RateLimiter
@@ -281,7 +285,9 @@ class TestRateLimiterPolicy:
     async def test_fail_closed_when_redis_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When fail-open=False, missing Redis raises HTTP 503."""
         from unittest.mock import MagicMock
+
         from fastapi import HTTPException
+
         from aegisai.auth.dependencies import AuthenticatedIdentity
         from aegisai.config import Settings
         from aegisai.rate_limit import RateLimiter
@@ -316,7 +322,9 @@ class TestRateLimiterPolicy:
     async def test_fail_closed_on_redis_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When fail-open=False, Redis exception raises HTTP 503."""
         from unittest.mock import AsyncMock, MagicMock
+
         from fastapi import HTTPException
+
         from aegisai.auth.dependencies import AuthenticatedIdentity
         from aegisai.config import Settings
         from aegisai.rate_limit import RateLimiter
@@ -349,4 +357,3 @@ class TestRateLimiterPolicy:
             await limiter(request=request, identity=identity)
         assert exc_info.value.status_code == 503
         assert exc_info.value.detail["error"] == "rate_limiter_error"
-

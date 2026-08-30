@@ -21,8 +21,9 @@ If running outside Docker, ensure pgvector and pgcrypto are installed:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0001_initial_schema"
@@ -113,9 +114,7 @@ def upgrade() -> None:
             server_default=sa.text("NOW()"),
         ),
     )
-    op.create_unique_constraint(
-        "uq_users_tenant_email", "users", ["tenant_id", "email"]
-    )
+    op.create_unique_constraint("uq_users_tenant_email", "users", ["tenant_id", "email"])
     op.create_index("ix_users_tenant_id", "users", ["tenant_id"])
     op.create_index("ix_users_email", "users", ["email"])
 
@@ -181,7 +180,7 @@ def upgrade() -> None:
         sa.text(
             "INSERT INTO schema_metadata (key, value) VALUES "
             "('schema_version', '\"0001\"'::jsonb), "
-            "('platform', '{\"name\": \"AegisAI\", \"phase\": 0}'::jsonb)"
+            '(\'platform\', \'{"name": "AegisAI", "phase": 0}\'::jsonb)'
         )
     )
 

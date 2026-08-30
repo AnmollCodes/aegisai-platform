@@ -1,0 +1,122 @@
+services:
+
+  # ── PostgreSQL 16 with pgvector + pgcrypto ───────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: aegisai_staging_pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aegisai
+      POSTGRES_PASSWORD: staging_pg_pass_8q
+      POSTGRES_DB: aegisai_staging
+    ports:
+      - "5433:5432"            # 5433 on host avoids conflicts with local PG
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./pg-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegisai -d aegisai_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - staging_net
+
+  # ── Redis 7 ──────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aegisai_staging_redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --appendonly yes
+    ports:
+      - "6380:6379"            # 6380 on host avoids conflicts with local Redis
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - staging_net
+
+  # ── Toxiproxy (network fault injection for GATE-09) ───────────────────────
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: aegisai_staging_toxiproxy
+    restart: unless-stopped
+    ports:
+      - "8474:8474"            # Toxiproxy management API
+      - "5434:5434"            # PG proxy (fault-injected path)
+      - "6381:6381"            # Redis proxy (fault-injected path)
+    networks:
+      - staging_net
+
+  # ── AegisAI API ───────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ../services/api
+      dockerfile: Dockerfile
+    image: aegisai:v1.0.0-rc2
+    restart: unless-stopped
+    env_file:
+      - staging.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aegisai:staging_pg_pass_8q@postgres:5432/aegisai_staging
+      REDIS_URL: redis://redis:6379/0
+      TRAINING_ARTIFACT_ROOT: /artifacts
+      APP_ENV: production
+    volumes:
+      - artifacts:/artifacts
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/liveness')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - staging_net
+
+  # ── Training Worker ───────────────────────────────────────────────────────
+  worker:
+    build:
+      context: ../services/api
+      dockerfile: Dockerfile
+    image: aegisai:v1.0.0-rc2
+    restart: unless-stopped
+    env_file:
+      - staging.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aegisai:staging_pg_pass_8q@postgres:5432/aegisai_staging
+      REDIS_URL: redis://redis:6379/0
+      TRAINING_ARTIFACT_ROOT: /artifacts
+      APP_ENV: production
+    volumes:
+      - artifacts:/artifacts
+    command: ["python", "-m", "aegisai.training.orchestration.worker_runner"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - staging_net
+
+volumes:
+  pg_data:
+  redis_data:
+  artifacts:
+
+networks:
+  staging_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

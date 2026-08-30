@@ -16,10 +16,11 @@ import asyncio
 import os
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from alembic import context
 
 # ─── Alembic Config ───────────────────────────────────────────────────────────
 config = context.config
@@ -37,6 +38,7 @@ target_metadata = Base.metadata
 
 # ─── Database URL ─────────────────────────────────────────────────────────────
 
+
 def get_database_url() -> str:
     """Get the database URL from environment, never from alembic.ini."""
     url = os.environ.get("DATABASE_URL")
@@ -44,6 +46,7 @@ def get_database_url() -> str:
         # Try loading from .env file directly for CLI convenience
         try:
             from dotenv import load_dotenv
+
             load_dotenv()
             url = os.environ.get("DATABASE_URL")
         except ImportError:
@@ -70,6 +73,7 @@ def make_sync_url(url: str) -> str:
 
 # ─── Offline mode (generate SQL without connecting) ──────────────────────────
 
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
 
@@ -91,6 +95,7 @@ def run_migrations_offline() -> None:
 
 # ─── Online mode (async) ──────────────────────────────────────────────────────
 
+
 def do_run_migrations(connection: Connection) -> None:
     """Execute migrations using the provided sync connection."""
     context.configure(
@@ -103,7 +108,9 @@ def do_run_migrations(connection: Connection) -> None:
         import sqlalchemy as sa
 
         connection.execute(
-            sa.text("ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(128);")
+            sa.text(
+                "ALTER TABLE IF EXISTS alembic_version ALTER COLUMN version_num TYPE VARCHAR(128);"
+            )
         )
         context.run_migrations()
 

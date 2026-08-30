@@ -23,8 +23,13 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Any
 
-from fastapi import Request
-from fastapi.responses import JSONResponse
+try:
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+except ImportError:  # pragma: no cover
+    Request = Any  # type: ignore[assignment,misc]
+    JSONResponse = Any  # type: ignore[assignment,misc]
+
 from pydantic import BaseModel
 
 from aegisai.logging import get_logger
@@ -73,6 +78,7 @@ class ErrorCode:
     CONFLICT = "CONFLICT"
     RATE_LIMITED = "RATE_LIMITED"
     UNPROCESSABLE = "UNPROCESSABLE_ENTITY"
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
 
     # ─── 5xx ────────────────────────────────────────────────────────────────
     INTERNAL_ERROR = "INTERNAL_SERVER_ERROR"
@@ -183,6 +189,14 @@ class RateLimitedError(AegisAIError):
     code = ErrorCode.RATE_LIMITED
     status_code = HTTPStatus.TOO_MANY_REQUESTS
     message = "Rate limit exceeded. Please try again later."
+
+
+class PayloadTooLargeError(AegisAIError):
+    """The request payload exceeds the configured size limit."""
+
+    code = ErrorCode.PAYLOAD_TOO_LARGE
+    status_code = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+    message = "Request payload exceeds size limit."
 
 
 class ServiceUnavailableError(AegisAIError):

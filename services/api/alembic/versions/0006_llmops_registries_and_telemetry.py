@@ -17,8 +17,9 @@ Enforces:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0006_llmops_registries_and_telemetry"
@@ -54,8 +55,12 @@ def upgrade() -> None:
         sa.Column("status", sa.String(32), nullable=False, server_default="DRAFT"),
         sa.Column("checksum", sa.String(64), nullable=False),
         sa.Column("previous_active_version", sa.String(32), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("approved_by", sa.String(64), nullable=True),
         sa.Column("retired_at", sa.DateTime(timezone=True), nullable=True),
@@ -76,15 +81,24 @@ def upgrade() -> None:
         sa.Column("prompt_id", sa.String(64), primary_key=True),
         sa.Column("version", sa.String(32), primary_key=True),
         sa.Column("scope", sa.String(32), nullable=False, server_default="GLOBAL"),
-        sa.Column("tenant_id", UUID(as_uuid=True), sa.ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True),
+        sa.Column(
+            "tenant_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+            nullable=True,
+        ),
         sa.Column("system_template", sa.Text(), nullable=False, server_default=""),
         sa.Column("user_template", sa.Text(), nullable=False, server_default=""),
         sa.Column("parameters", JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("checksum", sa.String(64), nullable=False),
         sa.Column("status", sa.String(32), nullable=False, server_default="DRAFT"),
         sa.Column("previous_active_version", sa.String(32), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("approved_by", sa.String(64), nullable=True),
         sa.Column("retired_at", sa.DateTime(timezone=True), nullable=True),
@@ -113,7 +127,12 @@ def upgrade() -> None:
         sa.Column("config_id", sa.String(64), primary_key=True),
         sa.Column("version", sa.String(32), primary_key=True),
         sa.Column("scope", sa.String(32), nullable=False, server_default="GLOBAL"),
-        sa.Column("tenant_id", UUID(as_uuid=True), sa.ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True),
+        sa.Column(
+            "tenant_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+            nullable=True,
+        ),
         sa.Column("embedding_model", sa.String(128), nullable=False),
         sa.Column("embedding_dimension", sa.Integer(), nullable=False),
         sa.Column("vector_store", sa.String(64), nullable=False, server_default="pgvector"),
@@ -129,8 +148,12 @@ def upgrade() -> None:
         sa.Column("checksum", sa.String(64), nullable=False),
         sa.Column("status", sa.String(32), nullable=False, server_default="DRAFT"),
         sa.Column("previous_active_version", sa.String(32), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("approved_by", sa.String(64), nullable=True),
         sa.Column("retired_at", sa.DateTime(timezone=True), nullable=True),
@@ -159,15 +182,26 @@ def upgrade() -> None:
         sa.Column("policy_id", sa.String(64), primary_key=True),
         sa.Column("version", sa.String(32), primary_key=True),
         sa.Column("scope", sa.String(32), nullable=False, server_default="GLOBAL"),
-        sa.Column("tenant_id", UUID(as_uuid=True), sa.ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True),
+        sa.Column(
+            "tenant_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+            nullable=True,
+        ),
         sa.Column("rollout_mode", sa.String(32), nullable=False, server_default="ENFORCE"),
-        sa.Column("policy_document", JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "policy_document", JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")
+        ),
         sa.Column("rule_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("checksum", sa.String(64), nullable=False),
         sa.Column("status", sa.String(32), nullable=False, server_default="DRAFT"),
         sa.Column("previous_active_version", sa.String(32), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("approved_by", sa.String(64), nullable=True),
         sa.Column("retired_at", sa.DateTime(timezone=True), nullable=True),
@@ -203,7 +237,13 @@ def upgrade() -> None:
         sa.Column("actor", sa.String(128), nullable=True),
         sa.Column("reason", sa.String(256), nullable=True),
         sa.Column("checksum", sa.String(64), nullable=False),
-        sa.Column("timestamp", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now(), index=True),
+        sa.Column(
+            "timestamp",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+            index=True,
+        ),
         schema="llmops",
     )
 

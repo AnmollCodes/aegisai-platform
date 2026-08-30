@@ -16,8 +16,9 @@ Enforces:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0004_agent_persistence_schema"
@@ -159,7 +160,9 @@ def upgrade() -> None:
         ),
         sa.Column("tool_call_id", sa.String(64), nullable=False, index=True),
         sa.Column("tool_name", sa.String(64), nullable=False),
-        sa.Column("tool_version", sa.String(32), nullable=False, server_default=sa.literal("1.0.0")),
+        sa.Column(
+            "tool_version", sa.String(32), nullable=False, server_default=sa.literal("1.0.0")
+        ),
         sa.Column("risk_level", sa.String(32), nullable=False),
         sa.Column("status", sa.String(32), nullable=False),
         sa.Column("latency_ms", sa.Integer(), nullable=False, server_default=sa.literal(0)),
@@ -175,9 +178,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
     )
-    op.create_index(
-        "ix_tool_executions_tenant_run", "tool_executions", ["tenant_id", "run_id"]
-    )
+    op.create_index("ix_tool_executions_tenant_run", "tool_executions", ["tenant_id", "run_id"])
 
 
 def downgrade() -> None:

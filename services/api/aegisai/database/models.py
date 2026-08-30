@@ -3019,3 +3019,760 @@ class LLMOpsPromotionAuditEventModel(Base):
         return (
             f"<LLMOpsPromotionAuditEvent id={self.id} event={self.event_type} actor={self.actor}>"
         )
+
+
+# ─── TrainingOps / Fine-Tuning Models (Phase 8.3) ──────────────────────────────
+
+
+class TrainingDataset(Base):
+    """Training dataset entity representing a dataset collection for a tenant."""
+
+    __tablename__ = "training_datasets"
+    __table_args__ = (
+        sa.Index("ix_training_datasets_tenant", "tenant_id", "created_at"),
+        {"schema": "llmops"},
+    )
+
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    created_by: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    # Relationships
+    versions: Mapped[list[TrainingDatasetVersion]] = relationship(
+        "TrainingDatasetVersion",
+        back_populates="dataset",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return f"<TrainingDataset dataset_id={self.dataset_id!r} tenant_id={self.tenant_id}>"
+
+
+class TrainingDatasetVersion(Base):
+    """Immutable training dataset version record with validation and cryptographic provenance."""
+
+    __tablename__ = "training_dataset_versions"
+    __table_args__ = (
+        sa.UniqueConstraint("dataset_id", "version", name="uq_dataset_versions_dataset_version"),
+        sa.Index("ix_training_dataset_versions_lookup", "tenant_id", "status"),
+        sa.Index(
+            "ix_training_dataset_versions_content_hash",
+            "tenant_id",
+            "content_identity_sha256",
+        ),
+        sa.CheckConstraint(
+            "status IN ('DRAFT', 'VALIDATING', 'APPROVED', 'REJECTED', 'RETIRED')",
+            name="ck_dataset_version_status",
+        ),
+        sa.CheckConstraint("sample_count >= 0", name="ck_dataset_version_sample_count"),
+        sa.CheckConstraint("train_count >= 0", name="ck_dataset_version_train_count"),
+        sa.CheckConstraint("validation_count >= 0", name="ck_dataset_version_val_count"),
+        sa.CheckConstraint("test_count >= 0", name="ck_dataset_version_test_count"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=sa.text("gen_random_uuid()"),
+    )
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_datasets.dataset_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    format: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="chat_messages",
+    )
+    content_identity_sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    materialization_sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    manifest_sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    sample_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    train_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    validation_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    test_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+    )
+    storage_uri: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="DRAFT",
+    )
+    normalization_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="v1.0.0",
+    )
+    validator_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="v1.0.0",
+    )
+    dlp_policy_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="v1.0.0",
+    )
+    contamination_policy_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="v1.0.0",
+    )
+    validation_summary: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # Relationships
+    dataset: Mapped[TrainingDataset] = relationship(
+        "TrainingDataset",
+        back_populates="versions",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrainingDatasetVersion dataset_id={self.dataset_id!r} "
+            f"version={self.version!r} status={self.status!r}>"
+        )
+
+
+class TrainingJob(Base):
+    """Authoritative training job record with worker lease and fencing tokens."""
+
+    __tablename__ = "training_jobs"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["dataset_id", "dataset_version"],
+            [
+                "llmops.training_dataset_versions.dataset_id",
+                "llmops.training_dataset_versions.version",
+            ],
+            name="fk_training_jobs_dataset_version",
+            ondelete="RESTRICT",
+        ),
+        sa.Index("ix_training_jobs_tenant", "tenant_id", "status"),
+        sa.Index(
+            "ix_training_jobs_queue_poll",
+            "created_at",
+            postgresql_where=sa.text("status = 'QUEUED'"),
+        ),
+        sa.Index(
+            "ix_training_jobs_reaper",
+            "lease_renewed_at",
+            postgresql_where=sa.text("status IN ('VALIDATING', 'RUNNING', 'EVALUATING')"),
+        ),
+        sa.Index(
+            "uq_tenant_active_job_hash",
+            "tenant_id",
+            "job_idempotency_hash",
+            unique=True,
+            postgresql_where=sa.text("status IN ('QUEUED', 'VALIDATING', 'RUNNING', 'EVALUATING')"),
+        ),
+        sa.CheckConstraint(
+            "status IN ('QUEUED', 'VALIDATING', 'RUNNING', 'EVALUATING', "
+            "'COMPLETED', 'FAILED', 'CANCELLED', 'LIMIT_EXCEEDED')",
+            name="ck_training_job_status",
+        ),
+        sa.CheckConstraint(
+            "cost_status IN ('UNPRICED', 'ESTIMATED', 'RECONCILED')",
+            name="ck_training_job_cost_status",
+        ),
+        {"schema": "llmops"},
+    )
+
+    job_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    job_idempotency_hash: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    dataset_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    dataset_version: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+    )
+    base_model_id: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    target_model_name: Mapped[str] = mapped_column(
+        sa.String(128),
+        nullable=False,
+    )
+    baseline_model_id: Mapped[str | None] = mapped_column(
+        sa.String(128),
+        nullable=True,
+    )
+    configuration_checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    hyperparameters: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="QUEUED",
+    )
+    priority: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=100,
+    )
+    requested_runtime_profile: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        default="gpu_standard",
+    )
+    worker_id: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    worker_pid: Mapped[int | None] = mapped_column(
+        sa.Integer,
+        nullable=True,
+    )
+    allocated_gpu_index: Mapped[int | None] = mapped_column(
+        sa.Integer,
+        nullable=True,
+    )
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+    )
+    lease_epoch: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    lease_renewed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    retry_count: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=0,
+    )
+    max_retries: Mapped[int] = mapped_column(
+        sa.Integer,
+        nullable=False,
+        default=2,
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    duration_seconds: Mapped[int | None] = mapped_column(
+        sa.Integer,
+        nullable=True,
+    )
+    cost_usd: Mapped[float | None] = mapped_column(
+        sa.Float,
+        nullable=True,
+    )
+    cost_status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="UNPRICED",
+    )
+    error_code: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    error_message: Mapped[str | None] = mapped_column(
+        sa.Text,
+        nullable=True,
+    )
+    safe_failure_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    reproducibility_level: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        default="CONFIGURATION_REPRODUCIBLE",
+    )
+    runtime_commit_sha: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+        default="",
+    )
+    created_by: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    # Relationships
+    events: Mapped[list[TrainingJobEvent]] = relationship(
+        "TrainingJobEvent",
+        back_populates="job",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrainingJob job_id={self.job_id!r} status={self.status!r} epoch={self.lease_epoch}>"
+        )
+
+
+class TrainingJobEvent(Base):
+    """Immutable audit trail event for training job lifecycle state transitions."""
+
+    __tablename__ = "training_job_events"
+    __table_args__ = (
+        sa.Index("ix_training_job_events_job", "job_id", "created_at"),
+        sa.Index("ix_training_job_events_tenant", "tenant_id", "event_type"),
+        {"schema": "llmops"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=sa.text("gen_random_uuid()"),
+    )
+    job_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_jobs.job_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    event_type: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    from_status: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    to_status: Mapped[str | None] = mapped_column(
+        sa.String(32),
+        nullable=True,
+    )
+    worker_id: Mapped[str | None] = mapped_column(
+        sa.String(64),
+        nullable=True,
+    )
+    lease_epoch: Mapped[int | None] = mapped_column(
+        sa.Integer,
+        nullable=True,
+    )
+    message: Mapped[str] = mapped_column(
+        sa.Text,
+        nullable=False,
+        default="",
+    )
+    details_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    # Relationships
+    job: Mapped[TrainingJob] = relationship(
+        "TrainingJob",
+        back_populates="events",
+    )
+
+    def __repr__(self) -> str:
+        return f"<TrainingJobEvent id={self.id} job_id={self.job_id!r} event={self.event_type!r}>"
+
+
+# ─── Phase 8.4 — Artifact Store ORM Models ───────────────────────────────────
+
+
+class TrainingCheckpoint(Base):
+    """Control-plane record for a training checkpoint with dual-write publication status.
+
+    Maps to llmops.training_checkpoints (created in Alembic migration 0012).
+    Status follows the CheckpointStatus state machine:
+      CREATED → VALIDATING → VERIFIED → REGISTER_PENDING → REGISTERED
+      VALIDATING → CORRUPTED (on validation failure)
+      REGISTER_PENDING → ORPHANED (on reconciler timeout)
+      REGISTERED → RETIRED
+    """
+
+    __tablename__ = "training_checkpoints"
+    __table_args__ = (
+        sa.Index("ix_training_checkpoints_job", "job_id", "step"),
+        sa.Index(
+            "uq_training_checkpoints_final",
+            "job_id",
+            unique=True,
+            postgresql_where=sa.text("is_final = TRUE AND status IN ('VERIFIED', 'REGISTERED')"),
+        ),
+        sa.CheckConstraint(
+            "status IN ('CREATED', 'VALIDATING', 'VERIFIED', 'REGISTER_PENDING', "
+            "'REGISTERED', 'ORPHANED', 'CORRUPTED', 'RETIRED')",
+            name="ck_checkpoint_status",
+        ),
+        {"schema": "llmops"},
+    )
+
+    checkpoint_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    job_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_jobs.job_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    step: Mapped[int] = mapped_column(
+        sa.Integer(),
+        nullable=False,
+    )
+    epoch: Mapped[float] = mapped_column(
+        sa.Float(),
+        nullable=False,
+    )
+    training_loss: Mapped[float | None] = mapped_column(
+        sa.Float(),
+        nullable=True,
+    )
+    validation_loss: Mapped[float | None] = mapped_column(
+        sa.Float(),
+        nullable=True,
+    )
+    storage_uri: Mapped[str] = mapped_column(
+        sa.Text(),
+        nullable=False,
+    )
+    manifest_sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    overall_sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    is_final: Mapped[bool] = mapped_column(
+        sa.Boolean(),
+        nullable=False,
+        default=False,
+        server_default=sa.false(),
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="CREATED",
+        server_default="CREATED",
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="lora_adapter",
+        server_default="lora_adapter",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    registered_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # Relationships
+    job: Mapped[TrainingJob] = relationship(
+        "TrainingJob",
+        foreign_keys=[job_id],
+    )
+    publications: Mapped[list[TrainingArtifactPublication]] = relationship(
+        "TrainingArtifactPublication",
+        back_populates="checkpoint",
+        cascade="all, delete-orphan",
+    )
+    files: Mapped[list[TrainingArtifactFile]] = relationship(
+        "TrainingArtifactFile",
+        back_populates="checkpoint",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrainingCheckpoint id={self.checkpoint_id!r} "
+            f"job={self.job_id!r} step={self.step} status={self.status!r}>"
+        )
+
+
+class TrainingArtifactPublication(Base):
+    """Dual-write reconciliation record tracking the two-phase atomic publication state.
+
+    Maps to llmops.training_artifact_publications (Alembic migration 0012).
+    One record is created per publication attempt. The reconciler sweeps stale
+    REGISTER_PENDING records (older than 15 minutes) and marks them ORPHANED.
+    """
+
+    __tablename__ = "training_artifact_publications"
+    __table_args__ = (
+        sa.Index(
+            "ix_artifact_publications_status",
+            "status",
+            "created_at",
+        ),
+        sa.Index(
+            "ix_artifact_publications_checkpoint",
+            "checkpoint_id",
+        ),
+        sa.CheckConstraint(
+            "status IN ('CREATED', 'VALIDATING', 'VERIFIED', 'REGISTER_PENDING', "
+            "'REGISTERED', 'ORPHANED', 'CORRUPTED')",
+            name="ck_publication_status",
+        ),
+        {"schema": "llmops"},
+    )
+
+    publication_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        primary_key=True,
+    )
+    checkpoint_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_checkpoints.checkpoint_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    artifact_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    job_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_jobs.job_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    temporary_path: Mapped[str] = mapped_column(
+        sa.Text(),
+        nullable=False,
+    )
+    final_storage_uri: Mapped[str] = mapped_column(
+        sa.Text(),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="CREATED",
+        server_default="CREATED",
+    )
+    checksum: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    artifact_type: Mapped[str] = mapped_column(
+        sa.String(32),
+        nullable=False,
+        default="lora_adapter",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    reconciled_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=True,
+    )
+    failure_reason: Mapped[str | None] = mapped_column(
+        sa.Text(),
+        nullable=True,
+    )
+
+    # Relationships
+    checkpoint: Mapped[TrainingCheckpoint] = relationship(
+        "TrainingCheckpoint",
+        back_populates="publications",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrainingArtifactPublication id={self.publication_id!r} "
+            f"checkpoint={self.checkpoint_id!r} status={self.status!r}>"
+        )
+
+
+class TrainingArtifactFile(Base):
+    """Per-file cryptographic metadata record for files within a training checkpoint.
+
+    Maps to llmops.training_artifact_files (Alembic migration 0012).
+    Each row records the relative path, SHA-256, size, and SafeTensors header
+    summary for one file in the published checkpoint directory.
+    """
+
+    __tablename__ = "training_artifact_files"
+    __table_args__ = (
+        sa.Index("ix_artifact_files_checkpoint", "checkpoint_id"),
+        {"schema": "llmops"},
+    )
+
+    # Composite primary key: checkpoint + relative_path
+    checkpoint_id: Mapped[str] = mapped_column(
+        sa.String(64),
+        sa.ForeignKey("llmops.training_checkpoints.checkpoint_id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=False,
+    )
+    relative_path: Mapped[str] = mapped_column(
+        sa.String(512),
+        primary_key=True,
+        nullable=False,
+    )
+    sha256: Mapped[str] = mapped_column(
+        sa.String(64),
+        nullable=False,
+    )
+    size_bytes: Mapped[int] = mapped_column(
+        sa.BigInteger(),
+        nullable=False,
+    )
+    is_safetensors: Mapped[bool] = mapped_column(
+        sa.Boolean(),
+        nullable=False,
+        default=False,
+        server_default=sa.false(),
+    )
+    safetensors_header_summary: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    # Relationships
+    checkpoint: Mapped[TrainingCheckpoint] = relationship(
+        "TrainingCheckpoint",
+        back_populates="files",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrainingArtifactFile checkpoint={self.checkpoint_id!r} "
+            f"path={self.relative_path!r} sha256={self.sha256[:12]}...>"
+        )

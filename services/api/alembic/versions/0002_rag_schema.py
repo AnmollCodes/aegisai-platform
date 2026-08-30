@@ -14,8 +14,9 @@ Creates:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0002_rag_schema"
@@ -44,7 +45,12 @@ def upgrade() -> None:
         sa.Column("title", sa.String(512), nullable=False),
         sa.Column("source_type", sa.String(64), nullable=False, server_default=sa.literal("text")),
         sa.Column("content_hash", sa.String(64), nullable=False),
-        sa.Column("doc_metadata", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "doc_metadata",
+            postgresql.JSONB(),
+            nullable=False,
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -86,7 +92,12 @@ def upgrade() -> None:
         sa.Column("chunk_index", sa.Integer(), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("token_count", sa.Integer(), nullable=False, server_default=sa.literal(0)),
-        sa.Column("chunk_metadata", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "chunk_metadata",
+            postgresql.JSONB(),
+            nullable=False,
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -108,7 +119,9 @@ def upgrade() -> None:
         "ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS tsv tsvector "
         "GENERATED ALWAYS AS (to_tsvector('english', content)) STORED;"
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_document_chunks_tsv ON document_chunks USING gin(tsv);")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_document_chunks_tsv ON document_chunks USING gin(tsv);"
+    )
 
 
 def downgrade() -> None:

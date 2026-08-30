@@ -1,146 +1,60 @@
-# =============================================================================
-# AegisAI — .gitignore
-# =============================================================================
-
-# ─── SECRETS (NEVER COMMIT) ──────────────────────────────────────────────────
 .env
-.env.local
-.env.*.local
-*.pem
-*.key
-*.p12
-*.pfx
-
-# ─── PYTHON ──────────────────────────────────────────────────────────────────
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-*.manifest
-*.spec
-pip-log.txt
-pip-delete-this-directory.txt
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-pytestdebug.log
-.mypy_cache/
-.dmypy.json
-dmypy.json
-.pyre/
-.pytype/
-.ruff_cache/
-.venv/
-venv/
-env/
-ENV/
-env.bak/
-venv.bak/
-Pipfile.lock
-
-# ─── NODE / NEXT.JS ──────────────────────────────────────────────────────────
-node_modules/
-.next/
-.nuxt/
-.output/
-dist/
-build/
-*.tsbuildinfo
-.turbo/
-.vercel/
-.netlify/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-.pnpm-store/
-.npm
-.npmrc
-.cache/
-temp/
-tmp/
-
-
-# ─── DOCKER ──────────────────────────────────────────────────────────────────
-.docker/
-
-# ─── DATABASE ────────────────────────────────────────────────────────────────
-*.sqlite
-*.sqlite3
-*.db
-pgdata/
-redisdata/
-backups/
-
-# ─── LOGS ────────────────────────────────────────────────────────────────────
-logs/
-*.log
-*.log.*
-
-# ─── OS ──────────────────────────────────────────────────────────────────────
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-desktop.ini
-
-# ─── IDEs ────────────────────────────────────────────────────────────────────
-.idea/
-.vscode/settings.json
-*.swp
-*.swo
-*~
-.project
-.classpath
-
-# ─── TESTING ARTIFACTS ───────────────────────────────────────────────────────
-test-results/
-playwright-report/
-.nyc_output/
-
-# ─── ALEMBIC ─────────────────────────────────────────────────────────────────
-# Keep migrations but ignore local dev overrides
-alembic.ini.local
-
-# Phase 8.7Q staging secrets
-staging/staging.env
-staging/.env
-
-# Phase 8.7Q GATE-13 soak evidence (local qualification artifacts — not source)
-# Evidence must be captured manually into the qualification report, not committed.
-staging/gate13/
-*.jsonl
-
-# Additional .env safety net
 .env.*
 !.env.example
+
+# Python
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.cache/
+**/.cache/
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Pytest
+services/api/.pytest_tmp/
+.pytest_cache/
+**/.pytest_cache/
+
+# Staging evidence (runtime-generated; not for source control)
+staging/**/soak_metrics.jsonl
+staging/**/soak_abort.json
+staging/**/*.log
+staging/**/*.dump
+staging/**/*.sql
+staging/**/*.sqlite
+staging/gate13/*.jsonl
+
+# Model / weights binaries (never commit to source)
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.pkl
+*.pickle
+
+# Temporary/scratch files
+backups/
+AegisAI_README_Professional.md
+
+# Node.js
+**/node_modules/
+**/.next/
+**/out/
+**/.turbo/
+apps/web/.npmrc
+.npmrc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+**/.cursor/
+
+# Windows path artifacts
+services/api/%SystemDrive%/

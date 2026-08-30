@@ -1,0 +1,55 @@
+{
+  "phase": "8.7.1R",
+  "name": "Dataset API Adversarial Security, Contract & Performance Audit",
+  "audit_timestamp": "2026-08-27T22:55:00Z",
+  "commit_head": "87b5db586a8abed08c630ea4ce2628dee8cdb00f",
+  "verdict": "PASS_WITH_DOCUMENTED_LIMITATIONS",
+  "target_identifier_check": {
+    "target_token": "TrpZELkorMwhkkpShF5PvT8YnqRCupnLTNG",
+    "prefix": "TrpZ",
+    "occurrences_in_source_code": 0,
+    "occurrences_in_schemas": 0,
+    "occurrences_in_migrations": 0,
+    "occurrences_in_tests": 0
+  },
+  "test_metrics": {
+    "dataset_api_tests": { "collected": 70, "passed": 70, "failed": 0, "skipped": 0 },
+    "trainingops_subsystem": { "collected": 209, "passed": 190, "failed": 0, "skipped": 19 },
+    "llmops_subsystem": { "collected": 157, "passed": 74, "failed": 0, "skipped": 83 },
+    "full_repository_suite": { "collected": 1069, "passed": 875, "failed": 0, "skipped": 194 }
+  },
+  "static_analysis": {
+    "ruff_check": "PASS (0 errors)",
+    "ruff_format": "PASS (359 files formatted)",
+    "mypy": "PASS (0 issues in 188 files)",
+    "git_diff_check": "PASS (0 whitespace errors)"
+  },
+  "attack_matrix_results": {
+    "total_vectors_tested": 35,
+    "vectors_passed": 35,
+    "vectors_failed": 0,
+    "test_module": "tests/training/api/test_dataset_api_adversarial_8_7_1r.py"
+  },
+  "openapi_audit": {
+    "total_training_routes": 7,
+    "unauthorized_routes_exposed": 0,
+    "schema_contract_violations": 0
+  },
+  "strix_status": "NOT_EXECUTED",
+  "remediated_defects": [
+    {
+      "id": "DEF-871R-01",
+      "component": "services/api/aegisai/routers/api_v1/training.py",
+      "severity": "MEDIUM",
+      "description": "Database connection held open during network streaming upload.",
+      "resolution": "Spool to temporary file and check upload limits before opening database session."
+    },
+    {
+      "id": "DEF-871R-02",
+      "component": "services/api/aegisai/routers/api_v1/training.py",
+      "severity": "LOW",
+      "description": "Error normalization during streaming upload failure.",
+      "resolution": "Ensured clean HTTP 500 error envelope without internal path leakage."
+    }
+  ]
+}

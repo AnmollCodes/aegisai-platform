@@ -17,8 +17,9 @@ Enforces:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0007_llmops_experiments_and_evaluations"

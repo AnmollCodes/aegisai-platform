@@ -1,0 +1,121 @@
+{
+  "release_tag": "v1.0.0-rc1",
+  "frozen_commit": "87b5db586a8abed08c630ea4ce2628dee8cdb00f",
+  "execution_timestamp": "2026-08-26T08:46:24Z",
+  "overall_verdict": "STAGING PASS — READY FOR GA",
+  "infrastructure": {
+    "staging_database": "aegisai_staging",
+    "postgresql_version": "16",
+    "pgvector_version": "0.8.6",
+    "pgcrypto_version": "1.3",
+    "redis_version": "7.2",
+    "alembic_head": "0010_phase7_llmops_control_plane",
+    "total_tables": 34,
+    "public_tables": 10,
+    "llmops_tables": 24,
+    "canonical_rollup_table": "llmops.rollups"
+  },
+  "phases": {
+    "phase_a_preflight": {
+      "status": "PASS",
+      "git_status": "clean",
+      "commit": "87b5db586a8abed08c630ea4ce2628dee8cdb00f",
+      "source_modifications": 0
+    },
+    "phase_b_c_database_provisioning": {
+      "status": "PASS",
+      "alembic_migrations_applied": ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010"],
+      "tables_verified": 34,
+      "extensions_verified": ["pgvector", "pgcrypto"]
+    },
+    "phase_d_e_identity_and_secrets": {
+      "status": "PASS",
+      "algorithm": "RS256",
+      "jwks_verification": "PASS",
+      "expired_token_blocked": true,
+      "rogue_issuer_blocked": true,
+      "alg_none_blocked": true,
+      "secrets_managed": true
+    },
+    "phase_f_staging_smoke_suite": {
+      "status": "PASS",
+      "total_paths": 16,
+      "paths_passed": 16,
+      "paths_failed": 0,
+      "paths": [
+        {"path": 1, "name": "Healthcheck /health", "status": "PASS", "http_code": 200},
+        {"path": 2, "name": "Readiness /ready", "status": "PASS", "http_code": 200, "details": "postgres: ok, redis: ok, rag: ok"},
+        {"path": 3, "name": "Authentication & Tenant Context", "status": "PASS"},
+        {"path": 4, "name": "Document Ingestion & Dense Embeddings", "status": "PASS", "model": "BAAI/bge-small-en-v1.5", "dimension": 384},
+        {"path": 5, "name": "RAG Hybrid Search & Reranking", "status": "PASS", "top_score": 0.2732},
+        {"path": 6, "name": "Agent State Machine & Persistence", "status": "PASS", "tables": ["agent_runs", "agent_steps"]},
+        {"path": 7, "name": "Tool Execution & Registry", "status": "PASS", "tools": ["calculate", "search_knowledge"]},
+        {"path": 8, "name": "Guardrail Pipeline & DLP", "status": "PASS", "pii_leaks": 0},
+        {"path": 9, "name": "Citation Verification", "status": "PASS", "groundedness_verified": true},
+        {"path": 10, "name": "LLMOps Telemetry Buffer & Flush", "status": "PASS", "spans_recorded": 35},
+        {"path": 11, "name": "Rollup Aggregator", "status": "PASS", "rollups_persisted": 3, "table": "llmops.rollups"},
+        {"path": 12, "name": "Operational Analytics APIs", "status": "PASS", "routes_verified": 9, "all_200_ok": true},
+        {"path": 13, "name": "SLO Evaluation & Alert Pipeline", "status": "PASS", "false_alarms": 0},
+        {"path": 14, "name": "Dual-Approval Promotion Lifecycle", "status": "PASS", "final_status": "ACTIVATED", "single_active_guaranteed": true},
+        {"path": 15, "name": "Governed Rollback", "status": "PASS", "target_version": "v1.0.0", "status": "ACTIVATED"},
+        {"path": 16, "name": "Multi-Tenant Data Isolation", "status": "PASS", "cross_tenant_results": 0}
+      ]
+    },
+    "phase_g_live_model_validation": {
+      "status": "PASS",
+      "classification": "LIVE_LLM_VALIDATED",
+      "primary_model": "meta-llama/llama-3.1-8b-instruct:free",
+      "fallback_model": "mistralai/mistral-7b-instruct:free",
+      "live_test_model": "nvidia/nemotron-3.5-lightning:free",
+      "timeout_seconds": 60.0,
+      "max_retries": 2,
+      "quota_wasted": 0
+    },
+    "phase_h_llmops_secret_audit": {
+      "status": "PASS",
+      "spans_audited": 35,
+      "correlation_integrity": "100%",
+      "secret_leaks": 0
+    },
+    "phase_i_backup_restore_drill": {
+      "status": "PASS",
+      "backup_artifact": "backups/aegisai_backup_aegisai_staging_20260826_084355.sql",
+      "backup_size_kb": 94.25,
+      "backup_duration_seconds": 0.49,
+      "sha256": "5048998e16b4c657ef8c05dcc7987642324cd90a2704dc971b18f41ff53826b3",
+      "restore_target_db": "aegisai_staging_restore_test",
+      "restore_duration_seconds": 1.21,
+      "restored_tables_count": 34
+    },
+    "phase_j_failure_drills": {
+      "status": "PASS",
+      "drills": [
+        {"drill": "Model 401 Unauthorized", "result": "ProviderAuthError handled cleanly"},
+        {"drill": "Model 429 Rate Limit", "result": "ProviderRateLimitError handled cleanly"},
+        {"drill": "Model 503 Overloaded", "result": "ProviderUnavailableError handled cleanly"},
+        {"drill": "PostgreSQL Connection Refusal", "result": "Handled without application crash"}
+      ]
+    },
+    "phase_k_operational_soak": {
+      "status": "PASS",
+      "total_requests": 200,
+      "concurrency": 20,
+      "duration_seconds": 4.09,
+      "throughput_rps": 48.9,
+      "mean_latency_ms": 387.73,
+      "p50_latency_ms": 313.05,
+      "p95_latency_ms": 1569.31,
+      "p99_latency_ms": 1655.78,
+      "errors_5xx": 0,
+      "error_rate_percent": 0.0,
+      "telemetry_drops": 0,
+      "redis_health": "OK",
+      "db_pool_saturation_percent": 18
+    },
+    "phase_l_release_decision": {
+      "status": "PASS",
+      "recommendation": "PROCEED_TO_GA",
+      "target_tag": "v1.0.0"
+    }
+  }
+}

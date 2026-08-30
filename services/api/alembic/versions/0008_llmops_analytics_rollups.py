@@ -15,8 +15,9 @@ Enforces:
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+from alembic import op
 
 # revision identifiers
 revision: str = "0008_llmops_analytics_rollups"
@@ -33,7 +34,9 @@ def upgrade() -> None:
         sa.Column("granularity", sa.String(16), nullable=False, index=True),
         sa.Column("window_start", sa.DateTime(timezone=True), nullable=False, index=True),
         sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("rollup_family", sa.String(32), nullable=False, index=True, server_default="SYSTEM"),
+        sa.Column(
+            "rollup_family", sa.String(32), nullable=False, index=True, server_default="SYSTEM"
+        ),
         sa.Column("scope", sa.String(32), nullable=False, server_default="GLOBAL"),
         sa.Column(
             "tenant_id",
@@ -73,7 +76,9 @@ def upgrade() -> None:
         sa.Column("latency_p90_ms", sa.Float(), nullable=True),
         sa.Column("latency_p95_ms", sa.Float(), nullable=True),
         sa.Column("latency_p99_ms", sa.Float(), nullable=True),
-        sa.Column("is_percentile_sample_valid", sa.Boolean(), nullable=False, server_default="false"),
+        sa.Column(
+            "is_percentile_sample_valid", sa.Boolean(), nullable=False, server_default="false"
+        ),
         # Domain Specific Metrics
         sa.Column("guardrail_block_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("auth_denied_count", sa.Integer(), nullable=False, server_default="0"),

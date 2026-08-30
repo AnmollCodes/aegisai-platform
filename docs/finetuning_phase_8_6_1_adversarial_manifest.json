@@ -1,0 +1,82 @@
+{
+  "phase": "8.6.1R",
+  "title": "TrainingOps Orchestration Adversarial Audit Manifest",
+  "audit_timestamp": "2026-08-27T11:01:00Z",
+  "verdict": "PASS_WITH_DOCUMENTED_LIMITATIONS",
+  "git_metadata": {
+    "head_sha": "87b5db586a8abed08c630ea4ce2628dee8cdb00f",
+    "clean_tree": true,
+    "env_ignored": true,
+    "tracked_credentials_count": 0,
+    "suspicious_identifier_count": 0
+  },
+  "test_metrics": {
+    "complete_repository": {
+      "collected": 999,
+      "passed": 805,
+      "skipped": 194,
+      "failed": 0,
+      "errors": 0,
+      "duration_seconds": 164.20
+    },
+    "trainingops_subsystem": {
+      "collected": 139,
+      "passed": 120,
+      "skipped": 19,
+      "failed": 0,
+      "duration_seconds": 230.88
+    },
+    "llmops_subsystem": {
+      "collected": 157,
+      "passed": 74,
+      "skipped": 83,
+      "failed": 0,
+      "duration_seconds": 2.37
+    },
+    "orchestrator_dedicated": {
+      "collected": 20,
+      "passed": 20,
+      "failed": 0
+    }
+  },
+  "static_analysis": {
+    "ruff_check": "PASS",
+    "ruff_format": "PASS",
+    "mypy": "PASS",
+    "git_diff_check": "PASS"
+  },
+  "backend_matrix": {
+    "cpu_standard_lora": "VALIDATED",
+    "cuda_standard_lora": "GATED",
+    "cuda_qlora": "GATED",
+    "intel_xpu_lora": "GATED",
+    "intel_xpu_qlora": "UNSUPPORTED"
+  },
+  "invariants_proven": {
+    "thin_orchestrator": true,
+    "universal_lease_fencing": true,
+    "timing_safety_margin": "T_lease >= 3 * T_hb (300s >= 30s)",
+    "evaluation_quality_gate": true,
+    "cas_safetensors_publication": true,
+    "cross_tenant_isolation": true,
+    "telemetry_zero_text_leakage": true,
+    "zero_long_lived_db_transactions": true
+  },
+  "defects_discovered_and_remediated": [
+    {
+      "id": "DEF-8.6.1R-1",
+      "component": "test_supervisor.py",
+      "root_cause": "Subprocess initial step timeout of 30.0s was too tight under full 1000-test repository CPU saturation on Windows.",
+      "remediation": "Increased timeout parameters to timeout_seconds=120, step_timeout_seconds=60.0.",
+      "status": "RESOLVED"
+    },
+    {
+      "id": "DEF-8.6.1R-2",
+      "component": "tests/test_artifact_*.py",
+      "root_cause": "Root artifact integration tests lacked AEGIS_INTEGRATION_TESTS check in db_session_factory fixture, causing connection errors when PostgreSQL is offline during unit test runs.",
+      "remediation": "Added standard os.environ.get('AEGIS_INTEGRATION_TESTS') == '1' skip guard across all 4 files.",
+      "status": "RESOLVED"
+    }
+  ],
+  "recommended_next_phase": "PHASE_8_7"
+}
