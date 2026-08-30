@@ -216,16 +216,19 @@ class TrainingSubprocessSupervisor:
         # POSIX process group termination
         if os.name == "posix" and hasattr(os, "killpg") and hasattr(os, "getpgid"):
             with contextlib.suppress(ProcessLookupError, Exception):
-                pgid = os.getpgid(pid)
+                getpgid_fn = getattr(os, "getpgid")
+                killpg_fn = getattr(os, "killpg")
+                sigkill_val = getattr(signal, "SIGKILL", signal.SIGTERM)
+                pgid = getpgid_fn(pid)
                 if not force:
-                    os.killpg(pgid, signal.SIGTERM)
+                    killpg_fn(pgid, signal.SIGTERM)
                     try:
                         await asyncio.wait_for(self.process.wait(), timeout=grace_period_seconds)
                         return
                     except TimeoutError:
                         pass
 
-                os.killpg(pgid, signal.SIGKILL)
+                killpg_fn(pgid, sigkill_val)
                 await self.process.wait()
                 return
 

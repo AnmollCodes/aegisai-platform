@@ -50,7 +50,7 @@ class StandardLoRABackend(TrainingBackend):
         ):
             from transformers import GPT2Config, GPT2LMHeadModel
 
-            cfg = GPT2Config(
+            cfg = GPT2Config(  # type: ignore[no-untyped-call]
                 vocab_size=1000,
                 n_positions=128,
                 n_embd=64,

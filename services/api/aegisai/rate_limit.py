@@ -38,7 +38,8 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request, status
 
-from aegisai.auth.dependencies import AuthenticatedIdentity, get_current_identity
+from aegisai.auth.dependencies import get_current_identity
+from aegisai.auth.identity import AuthenticatedIdentity
 from aegisai.logging import get_logger
 
 logger = get_logger(__name__)

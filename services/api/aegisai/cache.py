@@ -36,7 +36,7 @@ def init_redis(redis_url: str) -> aioredis.Redis:
     if _redis_client is not None:
         return _redis_client
 
-    _redis_client = aioredis.from_url(
+    _redis_client = aioredis.from_url(  # type: ignore[no-untyped-call]
         redis_url,
         encoding="utf-8",
         decode_responses=True,
@@ -73,7 +73,7 @@ async def check_redis_health() -> dict[str, str]:
     """
     try:
         client = get_redis()
-        result = await client.ping()
+        result = await client.ping()  # type: ignore[misc]
         if result is not True:
             return {"status": "error", "detail": f"Unexpected PING response: {result!r}"}
         return {"status": "ok"}
