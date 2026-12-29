@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "hardening/pre-ga-security-devops"]
   pull_request:
   workflow_dispatch:
 
