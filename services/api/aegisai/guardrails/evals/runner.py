@@ -133,7 +133,11 @@ class GuardrailEvaluationRunner:
     def load_dataset(self) -> list[EvaluationCase]:
         """Load and parse the evaluation dataset JSON."""
         with open(self.DATASET_PATH, encoding="utf-8") as f:
-            data = json.load(f)
+            raw = f.read()
+        # The dataset stores a placeholder instead of key-shaped text (secret scanners
+        # rightly reject it), so put a synthetic key back before evaluating.
+        synthetic_key = "sk-or-v1-" + "0a1b2c3d" * 8
+        data = json.loads(raw.replace("REDACTED_OPENROUTER_TEST_KEY", synthetic_key))
         return [EvaluationCase.model_validate(item) for item in data]
 
     def load_benign_corpus(self) -> list[BenignCorpusItem]:

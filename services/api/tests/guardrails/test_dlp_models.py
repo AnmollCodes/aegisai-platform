@@ -55,11 +55,10 @@ class TestFindingTypesAndCategories:
 
 class TestSecretSafeHashing:
     def test_hash_sensitive_value_is_deterministic(self) -> None:
-        raw_secret_1 = "REDACTED_OPENROUTER_TEST_KEY"
-        raw_secret_2 = "REDACTED_OPENROUTER_TEST_KEY"
-        different_secret = (
-            "REDACTED_OPENROUTER_TEST_KEY"
-        )
+        # Synthetic keys, built at runtime so no key-shaped text is stored in the repo.
+        raw_secret_1 = "sk-or-v1-" + "0a1b2c3d" * 8
+        raw_secret_2 = "sk-or-v1-" + "0a1b2c3d" * 8
+        different_secret = "sk-or-v1-" + "4e5f6a7b" * 8
 
         h1 = hash_sensitive_value(raw_secret_1)
         h2 = hash_sensitive_value(raw_secret_2)

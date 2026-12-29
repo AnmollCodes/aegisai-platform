@@ -216,21 +216,26 @@ class TrainingSubprocessSupervisor:
         # POSIX process group termination
         if os.name == "posix" and hasattr(os, "killpg") and hasattr(os, "getpgid"):
             with contextlib.suppress(ProcessLookupError, Exception):
-                getpgid_fn = getattr(os, "getpgid")
-                killpg_fn = getattr(os, "killpg")
+                getpgid_fn = os.getpgid
+                killpg_fn = os.killpg
                 sigkill_val = getattr(signal, "SIGKILL", signal.SIGTERM)
                 pgid = getpgid_fn(pid)
-                if not force:
-                    killpg_fn(pgid, signal.SIGTERM)
-                    try:
-                        await asyncio.wait_for(self.process.wait(), timeout=grace_period_seconds)
-                        return
-                    except TimeoutError:
-                        pass
+                # Never signal our own group: a worker that shares it would take the
+                # API process down too. Fall through to the single-PID path instead.
+                if pgid != getpgid_fn(0):
+                    if not force:
+                        killpg_fn(pgid, signal.SIGTERM)
+                        try:
+                            await asyncio.wait_for(
+                                self.process.wait(), timeout=grace_period_seconds
+                            )
+                            return
+                        except TimeoutError:
+                            pass
 
-                killpg_fn(pgid, sigkill_val)
-                await self.process.wait()
-                return
+                    killpg_fn(pgid, sigkill_val)
+                    await self.process.wait()
+                    return
 
         # Windows / standard PID fallback
         with contextlib.suppress(ProcessLookupError, Exception):

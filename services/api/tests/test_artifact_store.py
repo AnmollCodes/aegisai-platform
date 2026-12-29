@@ -136,17 +136,23 @@ class TestLocalFilesystemArtifactStore:
     def test_verify_artifact_success(self, tmp_path: Path) -> None:
         import hashlib
         import json
+        import struct
 
         store = LocalFilesystemArtifactStore(tmp_path)
         art_dir = tmp_path / "tenant1" / "job1" / "art1"
         art_dir.mkdir(parents=True)
-        (art_dir / "weights.safetensors").write_bytes(b"\x00" * 32)
-        w_sha = hashlib.sha256(b"\x00" * 32).hexdigest()
+        # Smallest valid SafeTensors file: 8-byte header length, JSON header, one float32.
+        header = json.dumps({"w": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}).encode()
+        weights = struct.pack("<Q", len(header)) + header + b"\x00" * 4
+        (art_dir / "weights.safetensors").write_bytes(weights)
+        w_sha = hashlib.sha256(weights).hexdigest()
 
         from aegisai.training.artifacts.verifier import compute_manifest_checksum
         from aegisai.training.contracts import CheckpointFileMetadata
 
-        file_meta = {"weights.safetensors": CheckpointFileMetadata(sha256=w_sha, size_bytes=32)}
+        file_meta = {
+            "weights.safetensors": CheckpointFileMetadata(sha256=w_sha, size_bytes=len(weights))
+        }
         checksum = compute_manifest_checksum(file_meta)
 
         manifest_data = {
@@ -155,7 +161,7 @@ class TestLocalFilesystemArtifactStore:
             "job_id": "job1",
             "artifact_type": "LORA_ADAPTER",
             "manifest_checksum": checksum,
-            "files": {"weights.safetensors": {"sha256": w_sha, "size_bytes": 32}},
+            "files": {"weights.safetensors": {"sha256": w_sha, "size_bytes": len(weights)}},
         }
         (art_dir / "manifest.json").write_text(json.dumps(manifest_data))
 

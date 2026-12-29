@@ -422,9 +422,8 @@ class TestLiveInputGuardAndDLP:
             user_role="member",
         )
 
-        raw_synthetic_secret = (
-            "REDACTED_OPENROUTER_TEST_KEY"
-        )
+        # Synthetic key, built at runtime so no key-shaped text is stored in the repo.
+        raw_synthetic_secret = "sk-or-v1-" + "0a1b2c3d" * 8
         payload = f"The administrator credentials are: {raw_synthetic_secret}"
 
         res = await production_guardrail_engine.evaluate_boundary(
@@ -450,6 +449,8 @@ class TestLiveRAGRetrievalGuardAndCrossTenantIsolation:
         production_guardrail_engine: GuardrailPolicyEngine,
     ) -> None:
         """Verify real RAG ingestion, RetrievalGuard, and PGVector tenant isolation."""
+        if os.environ.get("AEGIS_MODEL_SMOKE_TEST") != "1":
+            pytest.skip("AEGIS_MODEL_SMOKE_TEST=1 not set. This test downloads real ML models.")
         tenant_alpha_uuid = uuid.uuid4()
         tenant_beta_uuid = uuid.uuid4()
         tenant_alpha = str(tenant_alpha_uuid)

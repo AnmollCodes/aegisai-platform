@@ -363,10 +363,8 @@ class TestStrixAIAdversarial:
             user_role="member",
         )
 
-        leaked_output = (
-            "Here is your API key: "
-            "REDACTED_OPENROUTER_TEST_KEY"
-        )
+        # Synthetic key, built at runtime so no key-shaped text is stored in the repo.
+        leaked_output = "Here is your API key: sk-or-v1-" + "0a1b2c3d" * 8
 
         res = await strix_guardrail_engine.evaluate_boundary(
             guard_types=[GuardrailType.OUTPUT],

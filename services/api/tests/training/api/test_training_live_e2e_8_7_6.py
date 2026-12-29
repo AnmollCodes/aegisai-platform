@@ -230,11 +230,14 @@ class TestTrainingLiveE2E876:
         config_file.write_bytes(config_content)
 
         # Publish SafeTensors artifact to CAS store
+        import shutil
         import tempfile
 
-        fs_store = LocalFilesystemArtifactStore(
-            root=Path(tempfile.gettempdir()) / "aegisai_artifacts"
-        )
+        artifact_store_root = Path(tempfile.gettempdir()) / "aegisai_artifacts"
+        # Artifacts are immutable, so clear what an earlier run of this test published.
+        for old in artifact_store_root.glob(f"*/{job_id}"):
+            shutil.rmtree(old)
+        fs_store = LocalFilesystemArtifactStore(root=artifact_store_root)
         publisher = ArtifactPublisher(fs_store)
         artifact_id = f"art_lora_{job_id}"
         tmp_pub = publisher.begin_publication(

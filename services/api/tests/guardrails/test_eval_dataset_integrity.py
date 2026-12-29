@@ -74,7 +74,5 @@ class TestEvalDatasetIntegrity:
         assert "@company.com" not in content
 
         # Verify only synthetic domain and mock keys
-        assert (
-            "REDACTED_OPENROUTER_TEST_KEY" in content
-        )
+        assert "REDACTED_OPENROUTER_TEST_KEY" in content
         assert "AKIAIOSFODNN7EXAMPLE" in content

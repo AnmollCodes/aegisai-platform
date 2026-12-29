@@ -59,6 +59,17 @@ dev = [
     # Test utilities
     "factory-boy>=3.3.0",
     "faker>=26.0.0",
+    "pyjwt>=2.8.0",            # Independent JWT library, cross-checks our tokens
+    "psutil>=6.0.0",           # Memory checks in the scale tests
+    "numpy>=1.26.0",
+]
+# TrainingOps: LoRA / QLoRA fine-tuning. Large, so kept out of the API install.
+training = [
+    "torch>=2.4.0",
+    "transformers>=4.44.0",
+    "peft>=0.12.0",
+    "accelerate>=0.33.0",
+    "safetensors>=0.4.3",
 ]
 prod = []  # Production extras (if any beyond core deps)
 

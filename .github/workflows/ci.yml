@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.15,<1.0"
+      - run: ruff check .
+        working-directory: services/api
+
+  tests:
+    name: Tests (PostgreSQL, pgvector, Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: aegisai
+          POSTGRES_PASSWORD: aegisai_dev
+          POSTGRES_DB: aegisai_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U aegisai" --health-interval 5s --health-retries 10
+      # The concurrency and failure-injection suites use their own database.
+      postgres-staging:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: aegisai
+          POSTGRES_PASSWORD: staging_pg_pass_8q
+          POSTGRES_DB: aegisai_staging
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U aegisai" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -q uv
+          uv pip install -q --system torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -q --system -e ".[dev,training]"
+      - name: Create both test databases
+        run: bash ../../scripts/ci-databases.sh
+      - name: Run every test that doesn't need a GPU or a paid API
+        env:
+          AEGIS_INTEGRATION_TESTS: "1"
+        run: pytest -q
